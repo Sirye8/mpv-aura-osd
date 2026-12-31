@@ -46,7 +46,7 @@ function M.start(p, s) palette, scale, count = p, s, 0 end
 
 local function by_hand(x0, y0, x1, y1, r, o, cut)
 	local solid = M.mode == 'solid'
-	local body = solid and 1 or (cut and (palette.body[1] + palette.body[2]) / 2 or max(0.84, palette.body[2]))
+	local body = solid and 1 or (cut and (palette.body[1] + palette.body[2]) / 2 or max(0.62, palette.body[2]))
 	if M.shadow > 0 then
 		draw.raw(x0 - scale, y0 + 3 * scale, x1 + scale, y1 + 5 * scale, r + scale, '000000', 0.3 * M.shadow * palette.shadow * o, format('\\blur%.1f%s', 7 * scale, cut or ''))
 	end
@@ -69,8 +69,9 @@ function M.pane(x, y, w, h, r, o, over)
 			count, x0 - video[1], count, y0 - video[2], count, x1 - x0, count, y1 - y0, count, r, count, o)
 		count = count + 1
 		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
-		local dense = (M.subs == 2 or (over and M.subs == 1)) and 0.96 * max(0, min(1, M.dense.x)) * o or 0
-		if dense > 0.004 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
+		local dense = M.subs > 0 and (over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
+		-- They are nearly always at the bottom; what is higher up stays as clear as it is.
+		if dense > 0.004 and y1 > video[2] + (video[4] - video[2]) * 0.7 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
 		if x0 >= video[1] - 0.5 and y0 >= video[2] - 0.5 and x1 <= video[3] + 0.5 and y1 <= video[4] + 0.5 then return end
 		by_hand(x0, y0, x1, y1, r, o, format('\\iclip(%d,%d,%d,%d)', video[1], video[2], video[3], video[4]))
 	else
@@ -85,8 +86,8 @@ function M.finish()
 	local t, b = palette.tint[1], palette.tint[2]
 	local s = format('aura_n=%d', count)
 	if count > 0 then
-		s = format('%s,aura_k=%.3f,aura_sat=%.2f,aura_shadow=%.2f,aura_rim0=%.3f,aura_rim1=%.3f,aura_tr=%.4f,aura_tg=%.4f,aura_tb=%.4f,aura_ta=%.3f,aura_br=%.4f,aura_bg=%.4f,aura_bb=%.4f,aura_ba=%.3f,%s',
-			s, scale, palette.sat, M.shadow * palette.shadow, palette.rim[1], palette.rim[2], t[1], t[2], t[3], palette.body[1], b[1], b[2], b[3], palette.body[2], table.concat(panes, ','))
+		s = format('%s,aura_k=%.3f,aura_sat=%.2f,aura_shadow=%.2f,aura_rim0=%.3f,aura_rim1=%.3f,aura_fit=%.3f,aura_tr=%.4f,aura_tg=%.4f,aura_tb=%.4f,aura_ta=%.3f,aura_br=%.4f,aura_bg=%.4f,aura_bb=%.4f,aura_ba=%.3f,%s',
+			s, scale, palette.sat, M.shadow * palette.shadow, palette.rim[1], palette.rim[2], palette.fit, t[1], t[2], t[3], palette.body[1], b[1], b[2], b[3], palette.body[2], table.concat(panes, ','))
 	end
 	return #theirs > 0 and table.concat(theirs, ',') .. ',' .. s or s
 end

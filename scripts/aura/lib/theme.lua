@@ -46,14 +46,14 @@ M.rgb = rgb
 
 local white, black = {1, 1, 1}, {0, 0, 0}
 
--- `strength` is how much body the glass has, 0.3 to 0.95.
+-- `strength` is how much body the glass has, 0.1 to 0.95.
 function M.make(name, accent, strength)
 	local dark = name ~= 'light'
 	local hex = M.presets[accent] or (accent:gsub('^#', ''))
 	if not hex:match('^%x%x%x%x%x%x$') then hex = M.presets.violet end
 	local a = rgb(hex)
 	local h, s = hue(a)
-	strength = max(0.3, min(0.95, strength))
+	strength = max(0.1, min(0.95, strength))
 	local p = {dark = dark}
 	if dark then
 		for _ = 1, 16 do
@@ -66,7 +66,7 @@ function M.make(name, accent, strength)
 		p.body = {strength, min(strength + 0.08, 0.97)}
 		p.solid = hsl(h, 0.1 * s, 0.09)
 		p.rim = {0.16, 0.048}
-		p.sat, p.shadow = 1.55, 0.9
+		p.sat, p.shadow, p.fit = 1.5, 0.8, 0.46
 	else
 		strength = 1 - (1 - strength) * 0.62
 		for _ = 1, 24 do
@@ -80,7 +80,7 @@ function M.make(name, accent, strength)
 		p.body = {strength, min(strength + 0.06, 0.97)}
 		p.solid = hsl(h, 0.16 * s, 0.95)
 		p.rim = {0.7, 0.21}
-		p.sat, p.shadow = 1.35, 0.5
+		p.sat, p.shadow, p.fit = 1.35, 0.5, -0.6
 	end
 	p.accent = ass(a)
 	p.on_accent = contrast(a, rgb('101014')) >= contrast(a, white) and '141010' or 'FFFFFF'

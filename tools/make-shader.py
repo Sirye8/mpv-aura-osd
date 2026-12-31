@@ -4,7 +4,7 @@ from pathlib import Path
 SHAPES = 10  # as in lib/glass.lua
 OUT = Path(__file__).resolve().parent.parent / "scripts" / "aura" / "shaders" / "aura-glass.glsl"
 
-names = ["aura_n", "aura_k", "aura_sat", "aura_shadow", "aura_rim0", "aura_rim1"]
+names = ["aura_n", "aura_k", "aura_sat", "aura_shadow", "aura_rim0", "aura_rim1", "aura_fit"]
 names += [f"aura_{e}{c}" for e in "tb" for c in "rgba"]
 names += [f"aura_{c}{i}" for i in range(SHAPES) for c in "xywhro"]
 
@@ -93,6 +93,11 @@ vec4 hook() {{
     vec3 soft = AURA_B_tex(AURA_B_pos).rgb;
     // Blur washes colours out; put some life back.
     soft = clamp(mix(vec3(dot(soft, vec3(0.2126, 0.7152, 0.0722))), soft, aura_sat), 0.0, 1.0);
+    // White words need something darker than snow behind them, and dark ones something lighter than night. Only what
+    // is too bright or too dark is moved, so the glass can stay clear everywhere else.
+    float l = dot(soft, vec3(0.2126, 0.7152, 0.0722));
+    if (aura_fit > 0.0) soft *= mix(1.0, aura_fit / max(l, 0.001), smoothstep(aura_fit * 0.6, 1.0, l));
+    else soft = mix(soft, vec3(1.0), clamp((-aura_fit - l) / max(1.0 - l, 0.001), 0.0, 1.0));
 {shapes}
     return vec4(c, px.a);
 }}

@@ -37,6 +37,12 @@
 //!MAXIMUM 100000
 0.0
 
+//!PARAM aura_fit
+//!TYPE DYNAMIC float
+//!MINIMUM -100000
+//!MAXIMUM 100000
+0.0
+
 //!PARAM aura_tr
 //!TYPE DYNAMIC float
 //!MINIMUM -100000
@@ -534,6 +540,11 @@ vec4 hook() {
     vec3 soft = AURA_B_tex(AURA_B_pos).rgb;
     // Blur washes colours out; put some life back.
     soft = clamp(mix(vec3(dot(soft, vec3(0.2126, 0.7152, 0.0722))), soft, aura_sat), 0.0, 1.0);
+    // White words need something darker than snow behind them, and dark ones something lighter than night. Only what
+    // is too bright or too dark is moved, so the glass can stay clear everywhere else.
+    float l = dot(soft, vec3(0.2126, 0.7152, 0.0722));
+    if (aura_fit > 0.0) soft *= mix(1.0, aura_fit / max(l, 0.001), smoothstep(aura_fit * 0.6, 1.0, l));
+    else soft = mix(soft, vec3(1.0), clamp((-aura_fit - l) / max(1.0 - l, 0.001), 0.0, 1.0));
     if (aura_n > 0.5) c = pane(c, soft, p, vec4(aura_x0, aura_y0, aura_w0, aura_h0), aura_r0, aura_o0);
     if (aura_n > 1.5) c = pane(c, soft, p, vec4(aura_x1, aura_y1, aura_w1, aura_h1), aura_r1, aura_o1);
     if (aura_n > 2.5) c = pane(c, soft, p, vec4(aura_x2, aura_y2, aura_w2, aura_h2), aura_r2, aura_o2);
