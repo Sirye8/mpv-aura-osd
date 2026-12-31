@@ -1,0 +1,49 @@
+-- What every part shares: options, the state of the player, the window, the pointer, and a way to ask for a redraw.
+local mp = require('mp')
+local A = {
+	name = mp.get_script_name(),
+	opt = {
+		-- Looks
+		theme = 'dark', accent = 'violet', glass = 'live', glass_strength = 0.62, shadow = 1, font = 'Aura Inter',
+		scale = 1, scale_fullscreen = 1.2,
+		-- Motion
+		motion = 'springy', speed = 'snappy', rise = true, magnetic = true,
+		-- Layout
+		timeline = 'island', left = 'menu,subtitles,audio,previous-chapter,next-chapter', pill = 'previous,play-pause,next',
+		right = 'speed,loop-playlist,loop-file,playlist,fullscreen', volume = 'right', top_bar = 'no-border',
+		progress = 'windowed', progress_size = 2, proximity_in = 75, proximity_out = 150,
+		-- Behaviour
+		event_pill = true, event_pill_position = 'top', event_duration = 1.4, move_subtitles = true, title_on_load = true, tooltips = true, click_to_pause = false,
+		duration = 'remaining', volume_step = 1, speed_step = 0.1, timeline_step = 5,
+		chapter_ranges = 'openings:30abf9,endings:30abf9,intros:3fd0b6,outros:3fd0b6', display_sync = false,
+	},
+	p = {pause = false, volume = 100, volume_max = 130, mute = false, speed = 1, chapters = {}, dims = {}, tracks = {}, playlist_count = 0},
+	w = 0, h = 0, s = 1,
+	mouse = {x = -1, y = -1, hover = false},
+	zones = {}, pinned = false,
+	theme = nil,
+	thumb = {disabled = true},
+}
+
+-- Adds a place that answers to the pointer. Coordinates go through the transform of `draw`.
+function A.zone(z, x0, y0, x1, y1)
+	local draw = require('lib/draw')
+	z.x0, z.y0 = draw.at(x0, y0)
+	z.x1, z.y1 = draw.at(x1, y1)
+	A.zones[#A.zones + 1] = z
+	return z
+end
+
+function A.request() end -- set in main.lua
+
+function A.command(s) mp.command_native_async({'script-binding', s}, function() end) end
+-- mpv takes the words of a command as text only.
+function A.run(...)
+	local c = {...}
+	for i = 1, #c do c[i] = tostring(c[i]) end
+	mp.command_native_async(c, function(ok, _, why)
+		if not ok then require('mp.msg').verbose(table.concat(c, ' ') .. ': ' .. tostring(why)) end
+	end)
+end
+
+return A
