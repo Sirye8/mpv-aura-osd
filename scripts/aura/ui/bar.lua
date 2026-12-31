@@ -1,0 +1,213 @@
+-- The bottom of the window: an island at each side, the pill between them, and the timeline.
+local mp = require('mp')
+local A = require('lib/app')
+local motion = require('lib/motion')
+local draw = require('lib/draw')
+local text = require('lib/text')
+local piece = require('ui/piece')
+local timeline = require('ui/timeline')
+local M = {left = piece.new('bottom'), pill = piece.new('bottom'), right = piece.new('bottom'), line = piece.new('bottom'), top = 0}
+local width = motion.new(0)
+local max, min, floor = math.max, math.min, math.floor
+local wide = false
+
+local function tracks(kind)
+	local n, on = 0, false
+	for _, t in ipairs(A.p.tracks) do
+		if t.type == kind and not t.albumart then n = n + 1 on = on or t.selected end
+	end
+	return n, on
+end
+local function speed_label(v) return (string.format('%.2f', v):gsub('0+$', ''):gsub('%.$', '')) .. '×' end
+M.speed_label = speed_label
+local function step_volume(way) A.run('no-osd', 'add', 'volume', way * A.opt.volume_step) end
+
+-- What each name in the options stands for. `keep` says what stays longest when there is little room.
+local make = {
+	['menu'] = function() return {icon = 'menu', tip = 'Menu', keep = 5, action = function() A.command('select/menu') end} end,
+	['subtitles'] = function()
+		local n, on = tracks('sub')
+		return {icon = 'subtitles', tip = n > 0 and 'Subtitles' or 'No subtitles', off = not on, keep = 8, action = function() if n > 0 then A.command('select/select-sid') end end,
+			wheel = function(way) A.run('cycle', 'sub', way > 0 and 'up' or 'down') end}
+	end,
+	['audio'] = function()
+		local n, on = tracks('audio')
+		return {icon = 'audio', tip = n > 0 and 'Audio' or 'No audio', off = not on, keep = 7, action = function() if n > 0 then A.command('select/select-aid') end end,
+			wheel = function(way) A.run('cycle', 'audio', way > 0 and 'up' or 'down') end}
+	end,
+	['video'] = function()
+		return tracks('video') > 1 and {icon = 'video', tip = 'Video tracks', keep = 2, action = function() A.command('select/select-vid') end} or nil
+	end,
+	['previous-chapter'] = function()
+		return #A.p.chapters > 0 and {icon = 'chevron_left', tip = 'Previous chapter', keep = 3, action = function() A.run('no-osd', 'add', 'chapter', -1) end} or nil
+	end,
+	['next-chapter'] = function()
+		return #A.p.chapters > 0 and {icon = 'chevron_right', tip = 'Next chapter', keep = 3, action = function() A.run('no-osd', 'add', 'chapter', 1) end} or nil
+	end,
+	['chapters'] = function()
+		return #A.p.chapters > 0 and {icon = 'chapters', tip = 'Chapters', keep = 4, action = function() A.command('select/select-chapter') end} or nil
+	end,
+	['previous'] = function()
+		return {icon = 'previous', tip = 'Previous file', off = A.p.playlist_count < 2, keep = 9, action = function() A.run('playlist-prev') end, wheel = step_volume}
+	end,
+	['next'] = function()
+		return {icon = 'next', tip = 'Next file', off = A.p.playlist_count < 2, keep = 9, action = function() A.run('playlist-next') end, wheel = step_volume}
+	end,
+	['play-pause'] = function()
+		return {icon = A.p.pause and 'play' or 'pause', tip = A.p.pause and 'Play' or 'Pause', solid = true, width = 46, keep = 10, action = function() A.run('cycle', 'pause') end, wheel = step_volume}
+	end,
+	['speed'] = function()
+		return {label = speed_label(A.p.speed), tip = 'Speed: scroll to change, click to reset', active = math.abs(A.p.speed - 1) > 0.001, width = 50, keep = 6,
+			action = function() A.run('no-osd', 'set', 'speed', 1) end,
+			wheel = function(way) A.run('no-osd', 'add', 'speed', way * A.opt.speed_step) end}
+	end,
+	['loop-playlist'] = function()
+		return {icon = 'loop_playlist', tip = 'Loop playlist', active = A.p.loop_playlist, keep = 1, action = function() A.run('no-osd', 'cycle-values', 'loop-playlist', 'inf', 'no') end}
+	end,
+	['loop-file'] = function()
+		return {icon = 'loop_file', tip = 'Loop file', active = A.p.loop_file, keep = 2, action = function() A.run('no-osd', 'cycle-values', 'loop-file', 'inf', 'no') end}
+	end,
+	['shuffle'] = function() return {icon = 'shuffle', tip = 'Shuffle playlist', keep = 1, action = function() A.run('playlist-shuffle') end} end,
+	['playlist'] = function()
+		return {icon = 'playlist', tip = A.p.playlist_count > 1 and 'Playlist (' .. A.p.playlist_count .. ')' or 'Playlist', keep = 6, action = function() A.command('select/select-playlist') end}
+	end,
+	['fullscreen'] = function()
+		return {icon = A.p.fullscreen and 'fullscreen_exit' or 'fullscreen', tip = A.p.fullscreen and 'Leave fullscreen' or 'Fullscreen', keep = 9, action = function() A.run('cycle', 'fullscreen') end}
+	end,
+}
+
+local function build(list, side)
+	local out, w = {}, 0
+	for name in list:gmatch('[^,%s]+') do
+		local b = make[name] and make[name]()
+		if b then
+			b.id, b.w = side .. name, (b.width or 38) * A.s
+			out[#out + 1] = b
+			w = w + b.w
+		end
+	end
+	return out, w
+end
+
+-- Leaves out what matters least until it fits.
+local function squeeze(list, w, room)
+	while w > room and #list > 0 do
+		local least = 1
+		for i, b in ipairs(list) do if b.keep < list[least].keep then least = i end end
+		w = w - list[least].w
+		table.remove(list, least)
+	end
+	return w
+end
+
+function M.set(on, x)
+	for _, p in ipairs({M.left, M.pill, M.right, M.line}) do
+		local want = on
+		if p == M.line and A.opt.timeline ~= 'island' then want = false end
+		if wide and (p == M.left or p == M.right) then want = false end
+		p:set(want, x)
+	end
+	M.on = on
+end
+function M.point(x, y) for _, p in ipairs({M.left, M.pill, M.right, M.line}) do p:point(x, y) end end
+function M.visible() return M.left:visible() or M.pill:visible() or M.right:visible() or M.line:visible() end
+
+local function row(p, list, x, y, w, h, pad)
+	if #list == 0 or not p:begin(x, y, w, h, h / 2) then draw.home() return end
+	A.zone({id = 'glass', wheel = step_volume}, x, y, x + w, y + h)
+	x = x + pad
+	for _, b in ipairs(list) do
+		p:button(b, x, y + h / 2, h)
+		x = x + b.w
+	end
+end
+
+function M.draw()
+	local s, t = A.s, A.theme
+	local m, gap, h, pad = 14 * s, 8 * s, 46 * s, 5 * s
+	local island = A.opt.timeline == 'island'
+	local y = A.h - m - h
+	local lh = 38 * s
+	M.top = island and y - gap - lh or y
+	-- Names go above the timeline: what lies on glass would show through other glass on top of it.
+	M.left.tip_y, M.pill.tip_y, M.right.tip_y = M.top, M.top, M.top
+	if not M.visible() then return end
+
+	local mid, mw = build(A.opt.pill, 'pill-')
+	mw = squeeze(mid, mw, A.w - 2 * m - 2 * pad) + 2 * pad
+	local a, b = '', ''
+	local lw, rw = 0, 0
+	if not island then
+		a, b = timeline.labels()
+		lw = text.width(a, 13 * s, true) + 10 * s
+		rw = text.width(b, 13 * s, false) + 18 * s
+	end
+	local left, w1 = build(A.opt.left, 'left-')
+	local right, w2 = build(A.opt.right, 'right-')
+	local full = A.w - 2 * m
+	local least = island and mw or mw + lw + rw + 120 * s
+	local side = max(0, (full - least) / 2 - gap)
+	w1, w2 = squeeze(left, w1, side - 2 * pad), squeeze(right, w2, side - 2 * pad)
+	if #left > 0 then w1 = w1 + 2 * pad end
+	if #right > 0 then w2 = w2 + 2 * pad end
+
+	-- With the timeline inside, the pill gets wider while the pointer is on the line.
+	local target = mw
+	if not island then
+		local rest = min(620 * s, full - 2 * max(w1, w2) - 2 * gap)
+		local want = (A.over and A.over.timeline or timeline.drag) and M.on or false
+		if want ~= wide then
+			wide = want
+			if M.on then M.left:set(not wide) M.right:set(not wide) end
+		end
+		target = wide and min(full, 1100 * s) or max(least, rest)
+	elseif wide then
+		wide = false
+	end
+	if width.to ~= target then
+		if width.x == 0 or not M.pill:visible() or width.for_w ~= A.w then motion.put(width, target) else motion.go(width, target, 'panel', 0.1) end
+		width.for_w = A.w
+	end
+	local pw = width.x
+
+	row(M.left, left, m, y, w1, h, pad)
+	draw.home()
+	row(M.right, right, A.w - m - w2, y, w2, h, pad)
+	draw.home()
+
+	local x = (A.w - pw) / 2
+	if M.pill:begin(x, y, pw, h, h / 2) then
+		A.zone({id = 'glass', wheel = step_volume}, x, y, x + pw, y + h)
+		local bx = x + pad
+		for _, spec in ipairs(mid) do
+			M.pill:button(spec, bx, y + h / 2, h)
+			bx = bx + spec.w
+		end
+		if not island then
+			local cy = y + h / 2
+			draw.text(bx + 6 * s, cy, 4, 13 * s, a, t.ink, 1, true)
+			local x0, x1 = bx + lw + 6 * s, x + pw - rw - 6 * s
+			timeline.draw(x0, x1 - x0, cy)
+			draw.text(x + pw - 16 * s, cy, 6, 13 * s, b, t.ink, t.dim)
+			A.zone(timeline.zone(y), x0 - 8 * s, y, x1 + 8 * s, y + h)
+		end
+	end
+	draw.home()
+
+	if island then
+		local ly = y - gap - lh
+		if M.line:begin(m, ly, full, lh, lh / 2) then
+			a, b = timeline.labels()
+			local cy = ly + lh / 2
+			lw, rw = text.width(a, 13 * s, true), text.width(b, 13 * s, false)
+			draw.text(m + 16 * s, cy, 4, 13 * s, a, t.ink, 1, true)
+			draw.text(m + full - 16 * s, cy, 6, 13 * s, b, t.ink, t.dim)
+			local x0, x1 = m + 30 * s + lw, m + full - 30 * s - rw
+			timeline.draw(x0, x1 - x0, cy)
+			A.zone(timeline.zone(ly), m, ly, m + full, ly + lh + gap / 2)
+		end
+		draw.home()
+	end
+end
+
+return M
