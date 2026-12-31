@@ -1,0 +1,482 @@
+-- Aura: a floating glass interface for mpv. GPL-3.0-or-later, see LICENSE and NOTICE.
+local mp = require('mp')
+local options = require('mp.options')
+local A = require('lib/app')
+local motion = require('lib/motion')
+local theme = require('lib/theme')
+local draw = require('lib/draw')
+local glass = require('lib/glass')
+local bar = require('ui/bar')
+local volume = require('ui/volume')
+local top = require('ui/top')
+local pill = require('ui/pill')
+local tip = require('ui/tip')
+local timeline = require('ui/timeline')
+local utils = require('mp.utils')
+local p, opt = A.p, A.opt
+local max, min, abs = math.max, math.min, math.abs
+
+--[[ Drawing ]]
+
+local OVERLAY = 1
+local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
+local sent_ass, sent_glass = '', nil
+local progress_y
+
+local function replied()
+	busy = busy - 1
+	if busy == 0 and again then again = false A.request() end
+end
+local function send(command)
+	busy = busy + 1
+	mp.command_native_async(command, replied)
+end
+
+local ticker, touch
+local function progress_wanted()
+	local o = opt.progress
+	return o == 'always' or (o == 'windowed' and not p.fullscreen) or (o == 'fullscreen' and p.fullscreen)
+end
+
+local function frame()
+	local now = mp.get_time()
+	-- A frame that mpv has not taken yet is not worth another one.
+	if busy > 0 then again = true return end
+	motion.step(min(0.1, now - last))
+	last, last_frame = now, now
+	if A.w <= 0 or not A.theme then return end
+
+	draw.start()
+	glass.start(A.theme, A.s)
+	A.zones = {}
+	if progress_wanted() and p.duration and p.duration > 0 and not p.image then
+		-- A thin line for when nothing else is there.
+		local away = 1 - max(0, min(1, bar.pill.show.x))
+		local size = opt.progress_size * A.s * away
+		if size > 0.1 then
+			draw.box(0, A.h - size, A.w, A.h, 0, '000000', 0.35)
+			draw.box(0, A.h - size, A.w * mp.get_property_number('time-pos', 0) / p.duration, A.h, 0, A.theme.accent, 1)
+		end
+	end
+	volume.draw()
+	top.draw()
+	bar.draw()
+	pill.draw()
+	tip.draw()
+
+	local shader, ass = glass.finish(), draw.finish()
+	if ass ~= sent_ass then
+		sent_ass = ass
+		send({name = 'osd-overlay', id = OVERLAY, format = ass == '' and 'none' or 'ass-events', data = ass, res_x = A.w, res_y = A.h, z = 2000})
+	end
+	-- After the rest: this waits for the next picture, and what comes behind it would miss that one.
+	if shader and shader ~= sent_glass then
+		sent_glass = shader
+		send({'set', 'glsl-shader-opts', shader})
+	end
+	-- Things also move under a pointer that rests.
+	touch()
+	if motion.any() then
+		if not ticker:is_enabled() then ticker:resume() end
+	elseif ticker:is_enabled() then
+		ticker:kill()
+	end
+end
+
+-- Only runs while something moves; `pace` sets how fast.
+ticker = mp.add_periodic_timer(0.004, function()
+	if mp.get_time() - last_frame >= A.interval - 0.0006 then frame() end
+end)
+ticker:kill()
+A.interval = 1 / 60
+
+function A.request()
+	if pending or ticker:is_enabled() then return end
+	pending = true
+	mp.add_timeout(0, function()
+		pending = false
+		if not ticker:is_enabled() then
+			last = mp.get_time()
+			frame()
+		end
+	end)
+end
+
+--[[ Keeping up with playback: only as often as something on screen changes with it. ]]
+
+local clock
+local function cache()
+	A.cache = nil
+	if not p.network then return end
+	local c = mp.get_property_native('demuxer-cache-state')
+	if not c or not c['seekable-ranges'] then return end
+	A.cache = {}
+	for _, r in ipairs(c['seekable-ranges']) do A.cache[#A.cache + 1] = {r.start or 0, r['end'] or 0} end
+end
+clock = mp.add_periodic_timer(1, function()
+	if bar.on then cache() end
+	A.request()
+end)
+clock:kill()
+local function set_clock()
+	local every
+	if not p.pause and p.duration and A.w > 0 then
+		if bar.on then every = max(0.05, min(0.25, p.duration / A.w / p.speed))
+		elseif progress_wanted() then every = max(0.25, min(5, p.duration / A.w / p.speed)) end
+	end
+	if not every then clock:kill() return end
+	if clock.timeout ~= every or not clock:is_enabled() then
+		clock:kill()
+		clock.timeout = every
+		clock:resume()
+	end
+end
+
+--[[ Looks and size ]]
+
+local function pace()
+	-- Between the frames of a film mpv only draws again when it is paused or synced to the display.
+	local hz = p.display_fps or 60
+	local fast = hz > 70 and (p.pause or (p.video_sync or ''):find('^display')) and true or false
+	local every
+	if fast then
+		-- On Windows a timer is either this short or comes 64 times a second, whatever is asked for.
+		every, A.interval = 0.001, 1 / min(240, hz)
+	elseif mp.get_property('platform') == 'windows' then
+		every, A.interval = 0.004, 0.008
+	else
+		every, A.interval = 0.004, 1 / 60
+	end
+	if ticker.timeout ~= every then
+		local on = ticker:is_enabled()
+		ticker:kill()
+		ticker.timeout = every
+		if on then ticker:resume() end
+	end
+end
+
+local function dress()
+	motion.style, motion.speed = opt.motion, motion.speeds[opt.speed] or motion.speeds.snappy
+	glass.mode, glass.shadow, draw.font = opt.glass, max(0, min(1.5, opt.shadow)), opt.font
+	A.theme = theme.make(opt.theme, opt.accent, opt.glass_strength)
+end
+
+local function measure()
+	local d = p.dims
+	A.w, A.h = d.w or 0, d.h or 0
+	A.s = (p.fullscreen and opt.scale_fullscreen or opt.scale) * (p.hidpi or 1)
+	-- A small window gets a smaller interface before parts of it are left out.
+	A.s = A.s * max(0.7, min(1, A.w / (760 * A.s), A.h / (420 * A.s)))
+	glass.setup(p.vo, d, p.target, (p.rotate or 0) % 180 ~= 0)
+	set_clock()
+	A.request()
+end
+
+--[[ The pointer ]]
+
+local held
+local over_bound = false
+
+local function inside(z, x, y) return x >= z.x0 and x < z.x1 and y >= z.y0 and y < z.y1 end
+
+local function find(x, y)
+	if not A.mouse.hover then return nil end
+	for i = #A.zones, 1, -1 do
+		if inside(A.zones[i], x, y) then return A.zones[i] end
+	end
+end
+
+local function bind(on)
+	if on == over_bound then return end
+	over_bound = on
+	if on then mp.enable_key_bindings('aura_glass', 'allow-hide-cursor') else mp.disable_key_bindings('aura_glass') end
+end
+
+-- Text subtitles go above the bar while it is there. Those with a layout of their own stay where they were put.
+local raised = 0
+local function make_room()
+	local h = bar.on and A.h > 0 and (A.h - bar.top) / A.h or 0
+	if h == raised then return end
+	raised = h
+	if opt.move_subtitles and mp.get_property('sub-align-y') == 'bottom' then
+		mp.set_property_number('sub-margin-y-offset', math.floor(h * 720 + 0.5))
+	end
+	mp.set_property_native('user-data/osc/margins', {l = 0, r = 0, t = 0, b = h})
+end
+
+local function reveal()
+	local x, y, on = A.mouse.x, A.mouse.y, A.mouse.hover
+	local s = A.s
+	local function near(shown, distance) return on and distance <= (shown and opt.proximity_out or opt.proximity_in) * s end
+	local has = p.loaded and not p.image
+	local bottom = A.pinned or (held and held.zone.timeline) or (held and bar.on) or near(bar.on, bar.top - y)
+	local vx, vy, _, vh = volume.area()
+	local side = volume.fits() and (A.pinned or (held and volume.glass.on) or near(volume.glass.on, max(vx - x, vy - y, y - vy - vh)))
+	local above = top.wanted() and (A.pinned or near(top.buttons.on, y - 56 * s))
+	if bar.on ~= (has and bottom or false) then
+		bar.set(has and bottom or false, x)
+		if bar.on then cache() end
+		set_clock()
+		make_room()
+	end
+	volume.set(has and side or false)
+	top.set(above or false, x)
+	bar.point(x, y)
+	volume.point(x, y)
+	top.point(x, y)
+end
+
+local function hover(z)
+	local x, y = A.mouse.x, A.mouse.y
+	local was = A.over
+	A.over = z
+	bind(z ~= nil)
+	if z and z.timeline then
+		timeline.hover(x, y, z.top)
+	elseif z and z.tip and z.piece.on then
+		if not was or was.id ~= z.id or was.tip ~= z.tip then tip.button(z.tip, z.tx, z.below or z.ty, z.below ~= nil) end
+	elseif was and (was.timeline or was.tip) then
+		tip.hide()
+	end
+end
+
+function touch()
+	if held or not A.mouse.hover then return end
+	local z = find(A.mouse.x, A.mouse.y)
+	if (z and z.id) ~= (A.over and A.over.id) then hover(z) else A.over = z end
+end
+
+local function point()
+	local x, y = A.mouse.x, A.mouse.y
+	if held and held.zone.drag then held.zone.drag(x, y) end
+	reveal()
+	hover(held and held.zone or find(x, y))
+	A.request()
+end
+
+local function wheel(way)
+	local z = A.over
+	if z and z.wheel then z.wheel(way) end
+end
+mp.set_key_bindings({
+	{'mbtn_left', function()
+		local h = held
+		held = nil
+		if h and h.zone.release then h.zone.release(A.mouse.x, A.mouse.y, inside(h.zone, A.mouse.x, A.mouse.y)) end
+		point()
+	end, function()
+		point()
+		if A.over then
+			held = {zone = A.over}
+			if A.over.press then A.over.press(A.mouse.x, A.mouse.y) end
+			if A.over.timeline then timeline.hover(A.mouse.x, A.mouse.y, A.over.top) end
+			A.request()
+		end
+	end},
+	{'mbtn_left_dbl', 'ignore'},
+	{'wheel_up', function() wheel(1) end},
+	{'wheel_down', function() wheel(-1) end},
+}, 'aura_glass', 'force')
+
+local moved_to
+mp.observe_property('mouse-pos', 'native', function(_, m)
+	if not m then return end
+	A.mouse.x, A.mouse.y, A.mouse.hover = m.x, m.y, m.hover
+	-- Far from everything, with nothing on screen, there is nothing to do.
+	local key = m.x .. ',' .. m.y .. tostring(m.hover)
+	if key == moved_to then return end
+	moved_to = key
+	point()
+end)
+
+--[[ The player ]]
+
+local quiet = 0 -- until then, changes come from loading a file and not from a person
+local function calm() return p.loaded and mp.get_time() > quiet end
+-- What the pill says does not have to be written in the corner as well.
+local function instead_of_osd() if opt.event_pill then mp.osd_message('', 0) end end
+
+local function watch(name, kind, fn)
+	mp.observe_property(name, kind, function(_, v) fn(v) A.request() end)
+end
+watch('osd-dimensions', 'native', function(v) p.dims = v or {} measure() end)
+watch('display-hidpi-scale', 'number', function(v) p.hidpi = v measure() end)
+watch('fullscreen', 'bool', function(v) p.fullscreen = v measure() end)
+watch('window-maximized', 'bool', function(v) p.maximized = v end)
+watch('border', 'bool', function(v) p.border = v end)
+watch('title-bar', 'bool', function(v) p.title_bar = v end)
+watch('current-vo', 'string', function(v) p.vo = v measure() end)
+watch('video-target-params', 'native', function(v) p.target = v measure() end)
+watch('video-params/rotate', 'number', function(v) p.rotate = v measure() end)
+watch('display-fps', 'number', function(v) p.display_fps = v pace() end)
+watch('video-sync', 'string', function(v) p.video_sync = v pace() end)
+watch('duration', 'number', function(v) p.duration = v and v > 0 and v or nil set_clock() end)
+watch('chapter-list', 'native', function(v) p.chapters = v or {} end)
+watch('playlist-count', 'number', function(v) p.playlist_count = v or 0 end)
+watch('playlist-pos', 'number', function(v) p.playlist_pos = v end)
+watch('media-title', 'string', function(v) p.title = v end)
+watch('loop-file', 'string', function(v) p.loop_file = v ~= 'no' end)
+watch('loop-playlist', 'string', function(v) p.loop_playlist = v ~= 'no' end)
+watch('ab-loop-a', 'number', function(v) p.loop_a = v end)
+watch('ab-loop-b', 'number', function(v) p.loop_b = v end)
+watch('demuxer-via-network', 'bool', function(v) p.network = v end)
+watch('volume-max', 'number', function(v) p.volume_max = max(100, v or 130) end)
+
+local function told(v, was) return was ~= nil and v ~= nil and v ~= was and calm() end
+watch('volume', 'number', function(v)
+	local was = p.known_volume
+	p.volume, p.known_volume = v or 0, v
+	if told(v, was) then
+		instead_of_osd()
+		if not volume.glass.on then pill.say('volume', 'volume') end
+	end
+end)
+watch('mute', 'bool', function(v)
+	local was = p.known_mute
+	p.mute, p.known_mute = v, v
+	if told(v, was) then instead_of_osd() if not volume.glass.on then pill.say('volume', 'volume') end end
+end)
+watch('pause', 'bool', function(v)
+	local was = p.known_pause
+	p.pause, p.known_pause = v, v
+	pace()
+	set_clock()
+	if told(v, was) and not bar.on and not timeline.drag then pill.say('pause', 'pause', v and 1 or 0.7) end
+end)
+watch('speed', 'number', function(v)
+	local was = p.known_speed
+	p.speed, p.known_speed = v or 1, v
+	set_clock()
+	if told(v, was) then
+		instead_of_osd()
+		if not bar.on then pill.say('message', 'speed', nil, 'speed', 'Speed', bar.speed_label(v)) end
+	end
+end)
+
+-- Subtitles lie on the glass, also with blend-subtitles.
+local sub_track, sub_shown, sub_line
+local drawn = {hdmv_pgs_subtitle = true, dvd_subtitle = true, dvb_subtitle = true, xsub = true}
+local function weigh_subs()
+	local over = sub_track and sub_shown
+	local text = over and sub_track.codec ~= 'ass' and not drawn[sub_track.codec] and opt.move_subtitles
+	glass.subs = not over and 0 or text and 1 or 2
+	-- Pictures of text say nothing about when they are there.
+	local to = over and (drawn[sub_track.codec] or sub_line) and 1 or 0
+	if glass.dense.to == to then return end
+	if glass.live and bar.visible() then
+		motion.go(glass.dense, to, 'fade', 0.004)
+		A.request()
+	else motion.put(glass.dense, to) end
+end
+mp.observe_property('sub-text', 'string', function(_, v) sub_line = v ~= nil and v ~= '' weigh_subs() end)
+mp.observe_property('sub-visibility', 'bool', function(_, v) sub_shown = v weigh_subs() end)
+
+local langs = {}
+local function track_name(t)
+	if not t then return 'Off' end
+	local parts = {}
+	if t.title and t.title ~= '' then parts[1] = t.title end
+	if t.lang and t.lang ~= '' then parts[#parts + 1] = t.lang:upper() end
+	return #parts > 0 and table.concat(parts, ' · ') or 'Track ' .. t.id
+end
+watch('track-list', 'native', function(v)
+	p.tracks = v or {}
+	local on = {}
+	p.has_audio, p.image = false, false
+	for _, t in ipairs(p.tracks) do
+		if t.type == 'audio' then p.has_audio = true end
+		if t.selected and (t['main-selection'] or 0) == 0 then on[t.type] = t end
+	end
+	sub_track = on.sub
+	weigh_subs()
+	p.image = on.video and on.video.image and not on.video.albumart and not p.has_audio or false
+	for kind, label in pairs({sub = 'Subtitles', audio = 'Audio'}) do
+		local id = on[kind] and on[kind].id or 0
+		if told(id, langs[kind]) then
+			instead_of_osd()
+			pill.say('message', kind, 1.8, kind == 'sub' and 'subtitles' or 'audio', label, track_name(on[kind]))
+		end
+		langs[kind] = id
+	end
+end)
+
+-- Small things people change with keys.
+for name, how in pairs({
+	['sub-delay'] = {'subtitles', 'Subtitle delay', function(v) return string.format('%+d ms', v * 1000) end},
+	['audio-delay'] = {'audio', 'Audio delay', function(v) return string.format('%+d ms', v * 1000) end},
+	['sub-scale'] = {'subtitles', 'Subtitle size', function(v) return string.format('%d%%', v * 100 + 0.5) end},
+	['panscan'] = {'video', 'Zoom to fill', function(v) return string.format('%d%%', v * 100 + 0.5) end},
+}) do
+	local was
+	watch(name, 'number', function(v)
+		if told(v, was) then instead_of_osd() pill.say('message', name, nil, how[1], how[2], how[3](v)) end
+		was = v
+	end)
+end
+
+mp.register_event('start-file', function() quiet = math.huge langs = {} end)
+mp.register_event('file-loaded', function()
+	p.loaded = true
+	quiet = mp.get_time() + 0.8
+	local tries = 0
+	local function greet()
+		tries = tries + 1
+		-- The window may not be there yet.
+		if A.w <= 0 and tries < 20 then mp.add_timeout(0.2, greet) return end
+		if opt.title_on_load and p.loaded and not bar.on then
+			local many = p.playlist_count > 1 and string.format('%d / %d', p.playlist_pos + 1, p.playlist_count)
+			pill.say('message', 'title', 2.6, p.has_audio and not p.dims.w and 'audio' or 'play', many or p.title or '', many and p.title or nil)
+		end
+	end
+	mp.add_timeout(0.35, greet)
+	set_clock()
+	reveal()
+	A.request()
+end)
+mp.register_event('end-file', function()
+	p.loaded, p.duration = false, nil
+	reveal()
+	tip.hide()
+	A.request()
+end)
+mp.register_event('seek', function()
+	if calm() and not bar.on and not timeline.drag then pill.say('seek', 'seek') end
+	A.request()
+end)
+mp.register_event('playback-restart', function() A.request() end)
+mp.observe_property('paused-for-cache', 'bool', function(_, v)
+	if v and p.loaded then pill.say('message', 'buffer', 4, 'loading', 'Buffering') elseif v == false then pill.hide() end
+end)
+
+mp.register_script_message('thumbfast-info', function(json)
+	local t = utils.parse_json(json)
+	if type(t) == 'table' then
+		if not t.width or not t.height then t.disabled = true end
+		A.thumb = t
+	end
+end)
+
+--[[ Commands ]]
+
+mp.add_key_binding(nil, 'toggle-ui', function() A.pinned = not A.pinned reveal() A.request() end)
+mp.add_key_binding(nil, 'flash-title', function() pill.say('message', 'title', 2.6, 'play', p.title or '') end)
+mp.register_script_message('say', function(text, icon) pill.say('message', 'say' .. text, 2, icon ~= '' and require('lib/icons')[icon or ''] and icon or nil, text) end)
+
+local down
+mp.add_key_binding(nil, 'click', function(e)
+	if e.event == 'down' then down = {A.mouse.x, A.mouse.y}
+	elseif e.event == 'up' and down then
+		if not e.canceled and abs(down[1] - A.mouse.x) + abs(down[2] - A.mouse.y) < 6 * A.s then mp.commandv('cycle', 'pause') end
+		down = nil
+	elseif e.event == 'press' then mp.commandv('cycle', 'pause') end
+end, {complex = true})
+
+--[[ Start ]]
+
+options.read_options(opt, 'aura', function() dress() pace() measure() reveal() end)
+dress()
+pace()
+if opt.event_pill then mp.set_property('osd-bar', 'no') end
+if opt.display_sync and mp.get_property('video-sync') == 'audio' then mp.set_property('video-sync', 'display-resample') end
+if opt.click_to_pause then mp.commandv('keybind', 'MBTN_LEFT', 'script-binding ' .. A.name .. '/click') end
+A.request()
