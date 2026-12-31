@@ -1,0 +1,39 @@
+Aura is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version.
+
+Aura is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+Aura. If not, see <https://www.gnu.org/licenses/>.
+
+Copyright (c) 2026 Youssef M. (Sirye8).
+
+---
+
+Third-party components and sources:
+
+- Smooth (MIT License or Apache License 2.0 for the parts used)
+  <https://github.com/fursonek/smooth>
+  Copyright (c) 2026 Smooth contributors
+  The springs, the palette and the look of the glass are adapted from its
+  motion, shapes and compose crates. See licenses/LICENSE-smooth.
+
+- uosc (LGPL 2.1)
+  <https://github.com/tomasklaen/uosc>
+  Behaviour, option names and script messages follow uosc.
+  See licenses/LICENSE-uosc.
+
+- Inter (SIL Open Font License 1.1)
+  <https://github.com/rsms/inter>
+  Copyright (c) 2016 The Inter Project Authors
+  Shipped as a smaller, renamed version: fonts/AuraInter-*.ttf.
+  See licenses/LICENSE-inter.
+
+- Fluent UI System Icons (MIT License)
+  <https://github.com/microsoft/fluentui-system-icons>
+  Copyright (c) 2020 Microsoft Corporation
+  The icons in use are in fonts/AuraIcons.ttf.
+  See licenses/LICENSE-fluentui-system-icons.

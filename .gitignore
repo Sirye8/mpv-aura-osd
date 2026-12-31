@@ -1,0 +1,9 @@
+# Local test files
+/dev/
+/dist/
+/cache/
+/watch_later/
+__pycache__/
+*.pyc
+*.log
+*.zip

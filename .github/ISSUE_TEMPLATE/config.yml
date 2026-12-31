@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Readme
+    url: https://github.com/Sirye8/mpv-aura-osd#readme
+    about: Install, usage and options.
