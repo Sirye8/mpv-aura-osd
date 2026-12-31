@@ -32,7 +32,7 @@ I like how much uosc can do and how [Smooth](https://github.com/fursonek/smooth)
 ## Highlights
 
 - **Glass that blurs the video.** A shader blurs what is behind each panel. Where it can't run, such as on HDR output or without `gpu-next`, the panels are see-through without the blur.
-- **Springs everywhere.** Panels rise a little under the pointer, lean towards it and give way when you press them. You can slow this down, take the bounce out or turn it off.
+- **Springs everywhere.** Panels rise a hair under the pointer and give way when you press them. You can make this stronger, slow it down, take the bounce out or turn it off.
 - **Two timelines.** By default the timeline has a panel of its own. It can also sit in the middle pill, which widens when you point at it. With [thumbfast](https://github.com/po5/thumbfast) installed you get thumbnails on hover and while dragging.
 - **A pill for events.** Volume, seeking, pausing, speed and track changes show up in a small pill that leaves again by itself.
 - **Your layout.** Pick which buttons go left, middle and right, the accent color, dark or light, and the size.

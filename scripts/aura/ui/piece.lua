@@ -25,6 +25,10 @@ function M:set(on, x)
 	end
 end
 
+-- How far things go for the pointer: up, sideways, and how much an icon and its neighbours grow.
+local pulls = {off = {0, 0, 0, 1}, subtle = {1, 0, 0.05, 16}, full = {3, 3, 0.14, 30}}
+local function pull(i) return (pulls[A.opt.pointer] or pulls.subtle)[i] end
+
 function M:visible() return self.show.x > 0.003 or self.on end
 
 -- Leans towards the pointer while it is on the glass, and lies down again when it has left.
@@ -37,13 +41,10 @@ function M:point(x, y)
 	local lx, ly = 0, 0
 	if inside then
 		local fx, fy = (x - self.x) / self.w * 2 - 1, (y - self.y) / self.h * 2 - 1
-		if A.opt.rise then
-			if self.edge == 'bottom' then ly = -3 * s elseif self.edge == 'top' then ly = 2 * s else lx = -3 * s end
-		end
-		if A.opt.magnetic then
-			lx = lx + fx * (self.w > 500 * s and 0 or 3) * s
-			ly = ly + fy * (self.h > 120 * s and 0 or 1.6) * s
-		end
+		local up, lean = pull(1) * s, pull(2) * s
+		if self.edge == 'bottom' then ly = -up elseif self.edge == 'top' then ly = up else lx = -up end
+		if self.w <= 500 * s then lx = lx + fx * lean end
+		if self.h <= 120 * s then ly = ly + fy * lean / 2 end
 	end
 	motion.go(self.lx, lx, 'rise', 0.05)
 	motion.go(self.ly, ly, 'rise', 0.05)
@@ -82,7 +83,7 @@ function M:magnify(id, cx, cy)
 	local b = state(self, id)
 	local near = 0
 	if self.on and A.mouse.hover and abs(A.mouse.y - cy) < 40 * A.s then
-		local d = (A.mouse.x - cx) / (30 * A.s)
+		local d = (A.mouse.x - cx) / (pull(4) * A.s)
 		near = exp(-d * d)
 	end
 	if abs(b.grow.to - near) > 0.01 or (near == 0 and b.grow.to ~= 0) then motion.go(b.grow, near, 'follow', 0.003) end
@@ -98,11 +99,11 @@ function M:button(spec, x, cy, h)
 	local over = A.over and A.over.button == b
 	if b.glow.to ~= (over and 1 or 0) then motion.go(b.glow, over and 1 or 0, 'fade') end
 	local t = A.theme
-	local size = (1 + 0.14 * b.grow.x) * (1 - 0.16 * b.press.x)
+	local size = (1 + pull(3) * b.grow.x) * (1 - 0.16 * b.press.x)
 	local bw, bh = (w - 4 * s) / 2, (h - 8 * s) / 2
 	local r = min(bw, bh)
 	if spec.solid then
-		local rr = bh * (1 + 0.07 * b.grow.x) * (1 - 0.1 * b.press.x)
+		local rr = bh * (1 + pull(3) / 2 * b.grow.x) * (1 - 0.1 * b.press.x)
 		draw.circle(cx, cy, rr, t.ink, 1)
 		draw.icon(spec.icon, cx, cy, 19 * s * size, t.on_ink, 1)
 	else

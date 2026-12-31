@@ -6,8 +6,8 @@ local M = {style = 'springy', speed = 1}
 local kinds = {
 	panel = {15, 0.78}, -- something growing into more
 	retreat = {19, 1}, -- and shrinking back: a bounce on the way out looks like a mistake
-	emerge = {23, 0.72}, -- coming in over the edge of the window
-	near = {27, 0.54}, -- the same, close to the pointer
+	emerge = {23, 0.8}, -- coming in over the edge of the window
+	near = {27, 0.7}, -- the same, close to the pointer
 	sink = {20, 1}, -- going back over it
 	follow = {22, 0.82}, -- things that follow the pointer
 	rise = {30, 0.55}, -- glass lifting towards the pointer

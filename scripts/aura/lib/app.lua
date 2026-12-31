@@ -4,10 +4,10 @@ local A = {
 	name = mp.get_script_name(),
 	opt = {
 		-- Looks
-		theme = 'dark', accent = 'violet', glass = 'live', glass_strength = 0.62, shadow = 1, font = 'Aura Inter',
+		theme = 'dark', accent = 'violet', glass = 'live', glass_strength = 0.3, shadow = 1, font = 'Aura Inter',
 		scale = 1, scale_fullscreen = 1.2,
 		-- Motion
-		motion = 'springy', speed = 'snappy', rise = true, magnetic = true,
+		motion = 'springy', speed = 'snappy', pointer = 'subtle',
 		-- Layout
 		timeline = 'island', left = 'menu,subtitles,audio,previous-chapter,next-chapter', pill = 'previous,play-pause,next',
 		right = 'speed,loop-playlist,loop-file,playlist,fullscreen', volume = 'right', top_bar = 'no-border',
