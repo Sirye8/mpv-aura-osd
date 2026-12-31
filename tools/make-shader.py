@@ -75,7 +75,7 @@ vec3 pane(vec3 c, vec3 soft, vec2 p, vec4 s, float r, float o) {{
         // A wide soft shadow that falls a little, and a tight one at the edge.
         float f = edge(p - vec2(0.0, reach * 0.18), s, r);
         float wide = pow(1.0 - clamp(f / reach + 0.12, 0.0, 1.0), 3.0) * 0.62;
-        float tight = pow(1.0 - clamp(d / (reach * 0.22), 0.0, 1.0), 2.0) * 0.30;
+        float tight = pow(1.0 - clamp(d / (reach * 0.22), 0.0, 1.0), 2.0) * 0.20;
         c *= 1.0 - clamp((wide + tight) * aura_shadow, 0.0, 1.0) * o * (1.0 - inside);
     }}
     if (inside <= 0.0) return c;
