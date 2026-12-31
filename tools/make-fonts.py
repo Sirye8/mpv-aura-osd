@@ -32,6 +32,11 @@ ICONS = {
     "speed": "top_speed_24", "quality": "hd_24", "close": "dismiss_24", "minimize": "subtract_24", "maximize": "maximize_24",
     "restore": "square_multiple_24", "arrow_left": "arrow_left_24", "check": "checkmark_24", "search": "search_24",
     "folder": "folder_24", "file": "document_24", "loading": "spinner_ios_20", "warning": "warning_24", "info": "info_24",
+    "add": "add_24", "remove": "delete_24", "arrow_up": "arrow_up_24", "arrow_down": "arrow_down_24", "open": "folder_open_24",
+    "palette": "color_24", "keyboard": "keyboard_24", "download": "arrow_download_24", "globe": "globe_24", "edit": "edit_24",
+    "copy": "copy_24", "paste": "clipboard_paste_24", "power": "power_24", "camera": "camera_24", "device": "speaker_box_24",
+    "image": "image_24", "motion": "flash_flow_24", "layout": "panel_bottom_20", "sliders": "wrench_24", "reset": "arrow_reset_24", "open_new": "open_24",
+    "live": "live_24", "clock": "clock_24", "editions": "layer_24", "chart": "data_histogram_24", "music": "music_note_2_24", "drive": "hard_drive_24",
 }
 
 
