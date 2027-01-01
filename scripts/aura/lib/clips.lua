@@ -9,7 +9,7 @@ local picture = require('lib/picture')
 local text = require('lib/text')
 local M = {}
 local max, min, floor, format = math.max, math.min, math.floor, string.format
-local PICTURE = 60 -- its overlay
+local PICTURE = 38 -- its overlay, and the next one for a screenshot. See ui/start.lua
 
 local function say(...) require('ui/pill').say('message', ...) end
 local function cards() return require('ui/cards') end
@@ -247,18 +247,20 @@ local function copy(path, image)
 	end)
 end
 
-local shows
+local shows = {}
 function M.done(path, seen, image)
 	local info = utils.file_info(path)
 	local size = info and info.size or 0
-	shows = seen
+	-- A screenshot and a clip can be there at the same time.
+	local id = image and PICTURE + 1 or PICTURE
+	shows[id] = seen
 	cards().show({key = image and 'shot' or 'clip', icon = image and 'camera' or 'film', time = image and 5 or 12,
 		text = image and 'Screenshot' or size >= 1048576 and format('%.1f MB', size / 1048576) or format('%d KB', max(1, size / 1024)),
 		picture = seen and function(away)
 			local s = A.s
 			local w, h = 104 * s, 58.5 * s
-			local hide = away or shows ~= seen or require('ui/menu').visible()
-			return {w = w, h = h, draw = function(x, y, k) picture.show(PICTURE, not hide and seen or nil, floor(x + 0.5), floor(y + 0.5), floor(w * k + 0.5), floor(h * k + 0.5)) end, hide = function() if shows == seen then picture.show(PICTURE) end end}
+			local hide = away or shows[id] ~= seen or require('ui/menu').visible()
+			return {w = w, h = h, draw = function(x, y, k) picture.show(id, not hide and seen or nil, floor(x + 0.5), floor(y + 0.5), floor(w * k + 0.5), floor(h * k + 0.5)) end, hide = function() if shows[id] == seen then picture.show(id) end end}
 		end or nil,
 		buttons = {{'Copy', function() copy(path, image) end, stays = true}, {'Folder', function() files.show(path) end, stays = true},
 			{'Delete', function() files.trash(path, function(ok) say('gone', 2, ok and 'remove' or 'warning', ok and 'Moved to the bin' or 'Could not be deleted') end) end}}})

@@ -19,7 +19,7 @@ local show = motion.new(0)
 local cards, tiles, spots = {}, {}, {}
 local chosen -- an id, moved by the keys and the pointer
 local most, hot = 0, {}
-local FIRST_PICTURE = 50
+local FIRST_PICTURE = 19 -- up to 34: thumbfast has 42, mpv-rich-presence 43 to 60, and mpv ends at 63
 
 local function heat(id)
 	local m = hot[id]
