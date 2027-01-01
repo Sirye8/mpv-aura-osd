@@ -397,14 +397,18 @@ end
 -- is glass. mpv-rich-presence does the same, so whoever still has glass takes over when the other one is done.
 local apart, blended = false, nil
 -- Whether a sign with drawings is there. The text of one can be a megabyte, so it is only read while there is glass.
-local rest_of_sign = mp.add_timeout(0.5, function() motion.go(glass.signs, 0, 'fade', 0.004) A.request() end)
-rest_of_sign:kill()
+local behind = require('lib/behind')
+glass.behind = behind
 local function signs(_, s)
 	if s and s:find('\\p[1-9]') then
-		rest_of_sign:kill()
 		-- At once: a sign is there from one picture to the next.
-		if glass.signs.to == 0 or glass.signs.x < 1 then motion.put(glass.signs, 1) A.request() end
-	elseif glass.signs.to ~= 0 and not rest_of_sign:is_enabled() then rest_of_sign:resume() end
+		if behind.on then behind.look() else behind.start() end
+		if glass.signs.x < 1 then motion.put(glass.signs, 1) A.request() end
+	elseif glass.signs.x > 0 then
+		behind.stop()
+		motion.put(glass.signs, 0)
+		A.request()
+	end
 end
 function keep_apart(on)
 	if on == apart then return end
@@ -412,7 +416,7 @@ function keep_apart(on)
 	if on then mp.observe_property('sub-text/ass', 'string', signs)
 	else
 		mp.unobserve_property(signs)
-		rest_of_sign:kill()
+		behind.stop()
 		motion.put(glass.signs, 0)
 	end
 	if on and p.blend and p.blend ~= 'no' then blended = p.blend set('blend-subtitles', 'no')

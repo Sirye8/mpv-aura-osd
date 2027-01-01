@@ -39,6 +39,12 @@ end
 function M.count() return count end
 function M.start(p, s) palette, scale, count = p, s, 0 end
 
+local function rim(x0, y0, x1, y1, r, o, cut)
+	local a = (palette.rim[1] + palette.rim[2]) / 2 * o
+	local t = 0.5 * scale
+	draw.raw(x0 + t, y0 + t, x1 - t, y1 - t, r - t, 'FFFFFF', 0, format('\\1a&HFF&\\bord%.2f\\3c&HFFFFFF&\\3a&H%02X&%s', t, math.floor((1 - a) * 255), cut or ''))
+end
+
 local function by_hand(x0, y0, x1, y1, r, o, cut)
 	local solid = M.mode == 'solid'
 	local body = solid and 1 or (cut and max(M.glow and (palette.dark and 0.5 or 0.86) or 0, (palette.body[1] + palette.body[2]) / 2) or max(0.62, palette.body[2]))
@@ -47,9 +53,7 @@ local function by_hand(x0, y0, x1, y1, r, o, cut)
 	end
 	draw.raw(x0, y0, x1, y1, r, solid and palette.surface or palette.flat, body * o, cut)
 	-- The rim, as a line inside the edge.
-	local a = (palette.rim[1] + palette.rim[2]) / 2 * o
-	local t = 0.5 * scale
-	draw.raw(x0 + t, y0 + t, x1 - t, y1 - t, r - t, 'FFFFFF', 0, format('\\1a&HFF&\\bord%.2f\\3c&HFFFFFF&\\3a&H%02X&%s', t, math.floor((1 - a) * 255), cut or ''))
+	rim(x0, y0, x1, y1, r, o, cut)
 end
 
 -- One piece of glass, through the transform of `draw`. `over` is for one that can lie on subtitles which moved.
@@ -66,8 +70,13 @@ function M.pane(x, y, w, h, r, o, over)
 		-- A lot of text needs a calmer ground than a few icons.
 		if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
 		-- Drawn signs can cover the whole picture, and this glass with it.
-		local signs = 0.98 * max(0, min(1, M.signs.x)) * o
-		if signs > 0.004 then draw.raw(x0, y0, x1, y1, r, palette.flat, signs) end
+		local signs = M.signs.x > 0.5 and 0.98 * o or 0
+		if signs > 0 then
+			if M.behind and M.behind.pane(x0, y0, x1, y1, r, o, palette) then
+				if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
+				rim(x0, y0, x1, y1, r, o)
+			else draw.raw(x0, y0, x1, y1, r, palette.flat, signs) end
+		end
 		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
 		-- Lines stand in the middle; what is beside one stays as clear as it is.
 		local mid, half = (video[1] + video[3]) / 2, M.line * (video[4] - video[2]) / 2

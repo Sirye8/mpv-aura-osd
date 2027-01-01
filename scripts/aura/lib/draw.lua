@@ -35,6 +35,7 @@ local function round_path(x0, y0, x1, y1, r)
 		x0 + r, y1, x0 + c, y1, x0, y1 - c, x0, y1 - r, x0, y0 + r, x0, y0 + c, x0 + c, y0, x0 + r, y0)
 end
 
+M.path = round_path
 local function shape(x0, y0, x1, y1, r, color, alpha, extra)
 	add(format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\blur0%s%s\\1c&H%s&\\1a&H%s&\\p4}%s', extra or '', clip, color, hex(alpha), round_path(x0, y0, x1, y1, r)))
 end
