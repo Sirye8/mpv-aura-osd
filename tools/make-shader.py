@@ -4,7 +4,7 @@ from pathlib import Path
 SHAPES = 10  # as in lib/glass.lua
 OUT = Path(__file__).resolve().parent.parent / "scripts" / "aura" / "shaders" / "aura-glass.glsl"
 
-names = ["aura_n", "aura_k", "aura_sat", "aura_shadow", "aura_rim0", "aura_rim1", "aura_fit", "aura_blur", "aura_bend", "aura_fringe", "aura_sw", "aura_sh"]
+names = ["aura_n", "aura_k", "aura_sat", "aura_plain", "aura_shadow", "aura_rim0", "aura_rim1", "aura_fit", "aura_blur", "aura_bend", "aura_fringe", "aura_sw", "aura_sh"]
 names += [f"aura_{e}{c}" for e in "tb" for c in "rgba"]
 names += [f"aura_{c}{i}" for i in range(SHAPES) for c in "xywhro"]
 
@@ -107,7 +107,8 @@ vec3 pane(vec3 c, vec3 soft, vec2 p, vec4 s, float r, float o) {{
         seen.b = AURA_B_tex((p + away * (1.0 + 0.45 * aura_fringe)) / HOOKED_size).b;
         soft = order(seen) * (1.0 + 0.35 * aura_bend * lean * lean);
     }}
-    vec3 g = mix(soft, tint.rgb, tint.a);
+    // On the way to glass without blur, the sharp picture comes through.
+    vec3 g = mix(mix(soft, c, aura_plain), tint.rgb, tint.a);
     float line = clamp(1.0 - abs(d + 0.5 * aura_k) / (0.5 * aura_k + 0.5), 0.0, 1.0);
     g = mix(g, vec3(1.0), line * mix(aura_rim0, aura_rim1, t));
     return mix(c, g, inside * o);
