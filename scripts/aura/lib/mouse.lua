@@ -16,23 +16,49 @@ local function theirs(key)
 	return best and best.cmd or 'ignore'
 end
 
+M.theirs = theirs
+
+-- The picture without any zoom, in pixels of the window.
+local function size_of()
+	local d, k = A.p.dims, 2 ^ mp.get_property_number('video-zoom', 0)
+	local w, h = (A.w - (d.ml or 0) - (d.mr or 0)) / k, (A.h - (d.mt or 0) - (d.mb or 0)) / k
+	if w > 0 and h > 0 then return w, h end
+end
+-- Where a picture of `size` may go in a window of `room`: in the middle while there is space beside it, else without
+-- a gap at an edge.
+local function held(pan, size, room)
+	if not A.opt.zoom_snap then return pan end
+	local most = max(0, (size - room) / 2 / size)
+	return max(-most, min(most, pan))
+end
+
 local function zoom_to(z, x, y)
+	local w0, h0 = size_of()
+	if not w0 then return end
 	local d = A.p.dims
-	local w, h = A.w - (d.ml or 0) - (d.mr or 0), A.h - (d.mt or 0) - (d.mb or 0)
-	if w <= 0 or h <= 0 then return end
 	local was = mp.get_property_number('video-zoom', 0)
+	local w, h = w0 * 2 ^ was, h0 * 2 ^ was
 	z = max(0, min(5, z))
+	local name
+	if A.opt.zoom_snap then
+		local full = math.log(max(A.w / w0, A.h / h0)) / math.log(2)
+		-- A step never goes past a round size or the one that fills the window.
+		for _, to in ipairs({full > 0.02 and full or 0, 1, 2, 3}) do
+			if to > 0 and abs(was - to) > 0.002 and (was < to and z > to - 0.05 or was > to and z < to + 0.05) then z = to break end
+		end
+		if full > 0.02 and abs(z - full) < 0.002 then name = 'Fills the window' end
+	end
 	if z < 0.01 then
 		set('video-zoom', 0) set('video-pan-x', 0) set('video-pan-y', 0)
 	else
 		-- What is under the pointer stays under it.
 		local k = 2 ^ (z - was)
 		local u, v = (x - (d.ml or 0)) / w, (y - (d.mt or 0)) / h
-		set('video-pan-x', (x - A.w / 2) / (w * k) - u + 0.5)
-		set('video-pan-y', (y - A.h / 2) / (h * k) - v + 0.5)
+		set('video-pan-x', held((x - A.w / 2) / (w * k) - u + 0.5, w * k, A.w))
+		set('video-pan-y', held((y - A.h / 2) / (h * k) - v + 0.5, h * k, A.h))
 		set('video-zoom', z)
 	end
-	say('zoom', 1, 'zoom', 'Zoom', string.format('%d%%', floor(2 ^ z * 100 + 0.5)))
+	say('zoom', 1, 'zoom', 'Zoom', name or string.format('%d%%', floor(2 ^ z * 100 + 0.5)))
 end
 
 local down
@@ -112,11 +138,15 @@ end
 local pan
 local function pan_to(_, m)
 	if not pan or not m then return end
-	local d = A.p.dims
-	local w, h = A.w - (d.ml or 0) - (d.mr or 0), A.h - (d.mt or 0) - (d.mb or 0)
+	local w, h = size_of()
+	if not w then return end
+	local k = 2 ^ mp.get_property_number('video-zoom', 0)
+	w, h = w * k, h * k
 	if abs(m.x - pan.x) + abs(m.y - pan.y) > 4 then pan.moved = true end
-	set('video-pan-x', pan.px + (m.x - pan.x) / max(1, w))
-	set('video-pan-y', pan.py + (m.y - pan.y) / max(1, h))
+	-- Without this a click that shakes a little would move the picture.
+	if not pan.moved then return end
+	set('video-pan-x', held(pan.px + (m.x - pan.x) / w, w, A.w))
+	set('video-pan-y', held(pan.py + (m.y - pan.y) / h, h, A.h))
 end
 
 local sections = {}
