@@ -7,6 +7,7 @@
 local mp = require('mp')
 local A = require('lib/app')
 local motion = require('lib/motion')
+local field = require('ui/field')
 local draw = require('lib/draw')
 local glass = require('lib/glass')
 local text = require('lib/text')
@@ -287,7 +288,8 @@ end
 local function typing(p, on)
 	if p.typing == on then return end
 	p.typing = on
-	if not on then p.query = '' filter(p) end
+	p.moved = nil
+	if not on then field.clear(p) filter(p) end
 	settle(p)
 	unbind()
 	bind()
@@ -426,7 +428,7 @@ end
 function M.step(by)
 	local p = page()
 	if #p.items == 0 then return end
-	M.pointing = false
+	M.pointing, p.moved = false, true
 	local i, n = p.sel or (by > 0 and 0 or #p.items + 1), #p.items
 	if abs(by) == 1 then
 		for _ = 1, n do
@@ -447,6 +449,8 @@ end
 
 local function sideways(dir)
 	local p = page()
+	-- In what is typed, until someone goes down into the list.
+	if p.typing and p.query ~= '' and not p.moved then return field.move(p, dir) end
 	local item = p.sel and p.items[p.sel]
 	if item and item.kind then adjust(item, dir) return end
 	if dir < 0 then M.back()
@@ -458,7 +462,7 @@ local function actions_of(p, item) return item.actions or p.data.item_actions en
 local search_timer
 local function query_changed(p)
 	motion.put(p.scroll, 0)
-	p.sel = nil
+	p.sel, p.moved = nil, nil
 	if p.data.on_search then
 		if search_timer then search_timer:kill() end
 		if not p.data.on_enter then
@@ -478,7 +482,7 @@ local function typed(s)
 		unbind()
 		bind()
 	end
-	p.query = p.query .. s
+	field.insert(p, s)
 	query_changed(p)
 end
 
@@ -519,8 +523,8 @@ function bind()
 	key('down', function() M.step(1) end)
 	key('pgup', function() M.step(-8) end)
 	key('pgdwn', function() M.step(8) end)
-	key('home', function() M.step(-1e6) end)
-	key('end', function() M.step(1e6) end)
+	key('home', function() if p.typing and p.query ~= '' and not p.moved then field.move(p, -1, 'edge') else M.step(-1e6) end end)
+	key('end', function() if p.typing and p.query ~= '' and not p.moved then field.move(p, 1, 'edge') else M.step(1e6) end end)
 	for _, k in ipairs({'enter', 'kp_enter'}) do
 		key(k, function()
 			if p.typing and p.data.on_enter and p.query ~= p.asked then p.asked = p.query p.data.on_search(p.query) return end
@@ -542,7 +546,7 @@ function bind()
 	end)
 	key('esc', function()
 		if p.typing and p.query ~= '' then
-			p.query = ''
+			field.clear(p)
 			query_changed(p)
 			if p.data.search ~= 'always' then typing(p, false) end
 		elseif p.typing and p.data.search ~= 'always' then typing(p, false)
@@ -550,17 +554,24 @@ function bind()
 	end, true)
 	key('bs', function()
 		if p.typing and p.query ~= '' then
-			p.query = p.query:gsub('[%z\1-\127\194-\244][\128-\191]*$', '')
-			query_changed(p)
+			if field.erase(p) then query_changed(p) end
 		elseif not M.back() and p.typing and p.data.search ~= 'always' then typing(p, false) end
 	end)
-	key('ctrl+bs', function() if p.typing then p.query = p.query:gsub('%S*%s*$', '') query_changed(p) end end)
+	key('ctrl+bs', function() if p.typing and field.erase(p, false, true) then query_changed(p) end end)
+	key('ctrl+del', function() if p.typing and field.erase(p, true, true) then query_changed(p) end end)
+	key('ctrl+a', function() if p.typing then field.pick_all(p) end end, true)
+	key('ctrl+left', function() if p.typing then field.move(p, -1, 'word') end end)
+	key('ctrl+right', function() if p.typing then field.move(p, 1, 'word') end end)
 	key('ctrl+v', paste, true)
 	key('ctrl+c', function()
 		local item = p.sel and p.items[p.sel]
-		if item and item.copy then mp.set_property('clipboard/text', item.copy) end
+		if p.picked then mp.set_property('clipboard/text', p.query)
+		elseif item and item.copy then mp.set_property('clipboard/text', item.copy) end
 	end, true)
-	key('del', function() run_action('remove') end)
+	key('del', function()
+		if p.typing and p.query ~= '' and not p.moved and (p.picked or p.caret < #p.query) then if field.erase(p, true) then query_changed(p) end
+		else run_action('remove') end
+	end)
 	local function move(by, name)
 		if p.data.on_move then p.data.on_move(p.sel, by) else run_action(name) end
 	end
@@ -681,26 +692,17 @@ local function draw_page(p, x, y, w, h, live)
 			if live then A.zone({id = 'menu-back', press = function() end, release = function(_, _, inside) if inside then M.back() end end, wheel = M.wheel}, x, y, x + 42 * s, y + p.head + pad) end
 		end
 		local right = x + w - 18 * s
-		if p.typing then
-			draw.box(tx - 6 * s, cy - 14 * s, right + 6 * s, cy + 14 * s, 14 * s, t.wash, t.track * 0.7)
-			draw.icon('search', tx + 9 * s, cy, 15 * s, t.ink, t.dim)
-			local size, left = 14 * s, tx + 24 * s
-			local q = p.query
-			-- The end of what is typed stays in sight.
-			while q ~= '' and text.width(q, size) > right - left - 8 * s do q = q:gsub('^[%z\1-\127\194-\244][\128-\191]*', '') end
-			if q == '' then draw.text(left + 3 * s, cy, 4, size, p.data.placeholder or 'Search', t.ink, t.faint)
-			else draw.text(left, cy, 4, size, q, t.ink, 1) end
-			local cx = left + text.width(q, size) + s
-			draw.box(cx, cy - 8 * s, cx + 1.5 * s, cy + 8 * s, 0, t.accent, 1)
-		else
+		local open = max(0, min(1, field.opened(p)))
+		if open < 0.99 then
 			local rx = right
 			if searchable(p) then
-				draw.icon('search', rx - 6 * s, cy, 16 * s, t.ink, 0.8)
-				if live then A.zone({id = 'menu-search', press = function() typing(p, true) end, release = function() end, wheel = M.wheel}, rx - 22 * s, y, x + w, y + p.head + pad) end
+				if open <= 0.01 then draw.icon('search', rx - 6 * s, cy, 16 * s, t.ink, 0.8) end
+				if live and not p.typing then A.zone({id = 'menu-search', press = function() typing(p, true) end, release = function() end, wheel = M.wheel}, rx - 22 * s, y, x + w, y + p.head + pad) end
 				rx = rx - 26 * s
 			end
-			draw.text(tx, cy, 4, 15 * s, text.fit(p.data.title or '', 15 * s, true, rx - tx), t.ink, 1, true)
+			draw.text(tx - 14 * s * open, cy, 4, 15 * s, text.fit(p.data.title or '', 15 * s, true, rx - tx), t.ink, max(0, 1 - open * 1.8), true)
 		end
+		field.draw(p, tx - 6 * s, right + 9 * s, cy, live, M.wheel, query_changed)
 	end
 	local top = y + pad + p.head
 	local bottom = y + h - pad - p.below
