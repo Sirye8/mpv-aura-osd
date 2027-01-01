@@ -16,6 +16,7 @@ local glass = require('lib/glass')
 local M = {on = false}
 local max, min, floor = math.max, math.min, math.floor
 local show = motion.new(0)
+local aside, area = motion.new(0), nil -- 1 while another panel lies where things are
 local cards, tiles, spots = {}, {}, {}
 local chosen -- an id, moved by the keys and the pointer
 local most, hot = 0, {}
@@ -232,6 +233,11 @@ function M.draw()
 	-- One beside what it is for leaves the rest where it is, and is solid instead.
 	glass.over_words = menu.visible() and menu.at == 'pointer'
 	if not glass.over_words then v = v * (1 - max(0, min(1, menu.amount()))) end
+	-- The same for a panel of mpv-rich-presence that lies on it.
+	local under = false
+	for _, b in ipairs(others.boxes) do under = under or area and b[1] < area[3] and b[3] > area[1] and b[2] < area[4] and b[4] > area[2] end
+	if aside.to ~= (under and 1 or 0) then motion.go(aside, under and 1 or 0, 'fade', 0.004) end
+	v = v * (1 - max(0, min(1, aside.x)))
 	if v <= 0.01 then spots = {} for n = 1, most do picture(n) end return end
 	spots = {}
 	local compact = A.opt.start_screen == 'compact'
@@ -252,6 +258,8 @@ function M.draw()
 	local total = cards_h + title_h + rows * (th + gap) - gap + pin_h
 	local y = max(20 * s, (A.h - total) / 2)
 	local all = many + #tiles + #pins
+	local wide = max(per * (tw + gap) - gap, across * (cw + cgap) - cgap) / 2
+	area = {A.w / 2 - wide, y, A.w / 2 + wide, y + total}
 	local function arrive(i) return min(1, max(0, v * 1.7 - 0.7 * i / all)) end
 
 	if title_h > 0 then
