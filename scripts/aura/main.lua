@@ -36,7 +36,7 @@ local max, min, abs, ceil = math.max, math.min, math.abs, math.ceil
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
-local put_subs
+local put_subs, keep_apart
 local position, told_time
 
 -- Windows wakes programs 64 times a second unless they ask for better, which we do while something moves.
@@ -143,6 +143,7 @@ function frame()
 	around.cover()
 
 	local shader, ass = glass.finish(), draw.finish()
+	keep_apart(glass.live and glass.count() > 0)
 	local new = ass ~= sent_ass or shader and shader ~= sent_glass
 	if ass ~= sent_ass then
 		sent_ass = ass
@@ -392,6 +393,21 @@ function put_subs()
 		place, allowed_by = nil, nil
 	end
 end
+-- With `blend-subtitles`, mpv puts a line on the glass with each new picture, and under it when it draws the same
+-- picture again. We do both in turn, so the glass around a line would flicker. They are kept off the picture while there
+-- is glass. mpv-rich-presence does the same, so whoever still has glass takes over when the other one is done.
+local apart, blended = false, nil
+function keep_apart(on)
+	if on == apart then return end
+	apart = on
+	if on and p.blend and p.blend ~= 'no' then blended = p.blend set('blend-subtitles', 'no')
+	elseif not on and blended then set('blend-subtitles', blended) blended = nil end
+end
+mp.observe_property('blend-subtitles', 'string', function(_, v)
+	p.blend = v
+	if apart and v and v ~= 'no' then blended = v set('blend-subtitles', 'no') end
+end)
+
 local function make_room()
 	local h = bar.on and A.h > 0 and (A.h - bar.top) / A.h or 0
 	local above = top.title.on and A.h > 0 and 54 * A.s / A.h or 0

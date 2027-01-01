@@ -36,6 +36,7 @@ function M.setup(vo, dims, params, rotated)
 	end
 end
 
+function M.count() return count end
 function M.start(p, s) palette, scale, count = p, s, 0 end
 
 local function by_hand(x0, y0, x1, y1, r, o, cut)
