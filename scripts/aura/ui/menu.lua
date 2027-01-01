@@ -86,14 +86,17 @@ end
 
 local function measure(p)
 	local s, size, small = A.s, 14 * A.s, 12.5 * A.s
-	p.icons, p.foot = false, p.data.foot ~= nil
+	p.icons, p.foot, p.values = false, p.data.foot ~= nil, 48 * s
 	local w = 0
 	for i, item in ipairs(p.all) do
 		if icon_of(item.icon) then p.icons = true end
 		if item.help then p.foot = true w = max(w, min(430 * s, text.width(item.help, 12 * s) - 8 * s)) end
 		if i <= 300 then
 			local n = text.width(item.title or '', size, item.active)
-			if item.kind then n = n + (item.kind == 'color' and 270 or 200) * s
+			if item.kind == 'slider' and item.show then
+				for _, v in ipairs({item.min, item.max}) do p.values = max(p.values, text.width(item.show(v), small, true) + 16 * s) end
+			end
+			if item.kind then n = n + (item.kind == 'color' and 270 or 152) * s + (item.kind == 'color' and 0 or p.values)
 			else
 				if item.hint then n = n + min(text.width(item.hint, small), 220 * s) + 24 * s end
 				if item.items or item.open or item.active ~= nil then n = n + 28 * s end
@@ -627,7 +630,7 @@ local function control(p, i, item, xr, cy, live)
 		return w
 	elseif item.kind == 'slider' then
 		local w = 124 * s
-		local x = xr - w - 48 * s
+		local x = xr - w - p.values
 		local f = max(0, min(1, knob(p, item.title, (v - item.min) / (item.max - item.min))))
 		draw.box(x, cy - 2 * s, x + w, cy + 2 * s, 2 * s, t.wash, t.track + 0.04)
 		local zero = item.middle and w * (item.middle - item.min) / (item.max - item.min) or 0
@@ -644,7 +647,7 @@ local function control(p, i, item, xr, cy, live)
 			A.zone({id = 'menu-slide-' .. i, press = function(px) choose(p, i) to(px) end, drag = to, release = function() end,
 				wheel = function(d) adjust(item, d) end}, x - 8 * s, cy - 15 * s, x + w + 8 * s, cy + 15 * s)
 		end
-		return w + 48 * s
+		return w + p.values
 	elseif item.kind == 'color' then
 		local d = 24 * s
 		local x = xr - d * #item.choices
