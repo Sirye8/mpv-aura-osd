@@ -77,6 +77,40 @@ function M.sleep()
 	end}
 end
 
+local function option(kind, title, name, more)
+	local item = {title = title, kind = kind, get = function() return A.opt[name] end, set = function(v) require('lib/config').set(name, v) menu.refresh() end}
+	for k, v in pairs(more or {}) do item[k] = v end
+	return item
+end
+function M.clip()
+	local clips = require('lib/clips')
+	clips.mark()
+	return {title = 'Cut out a clip', type = 'clip', width = 290, search = false, keep_open = true, foot = 'The two handles on the timeline can be dragged', build = function()
+		if not clips.a then return {{title = 'This can\'t be cut', selectable = false}} end
+		local function at() return mp.get_property_number('time-pos', 0) end
+		local items = {
+			{title = 'Start here', icon = 'arrow_left', hint = text.time(clips.a), run = function() clips.set('a', at()) menu.refresh() end},
+			{title = 'End here', icon = 'chevron_right', hint = text.time(clips.b), run = function() clips.set('b', at()) menu.refresh() end},
+		}
+		local from, to = mp.get_property_number('sub-start'), mp.get_property_number('sub-end')
+		if from and to then items[#items + 1] = {title = 'Only this line', icon = 'quote', run = function() local wait = mp.get_property_number('sub-delay', 0) clips.a = math.max(0, from + wait - 0.15) clips.set('b', to + wait + 0.15) menu.refresh() end} end
+		items[#items + 1] = {title = 'Play it in a loop', icon = 'loop_ab', kind = 'toggle', get = function() return clips.playing == true end, set = function(v) clips.play(v) end, separator = true}
+		items[#items + 1] = option('choice', 'Save as', 'clip_format', {choices = {{'video', 'Video'}, {'gif', 'GIF'}}})
+		if A.opt.clip_format == 'gif' then
+			items[#items + 1] = option('choice', 'Width', 'clip_gif_width', {choices = {{320, '320'}, {480, '480'}, {640, '640'}}})
+			items[#items + 1] = option('choice', 'Pictures a second', 'clip_gif_fps', {choices = {{10, '10'}, {15, '15'}, {24, '24'}}})
+		else
+			items[#items + 1] = option('choice', 'Height', 'clip_size', {choices = {{'source', 'As it is'}, {'1080', '1080'}, {'720', '720'}, {'480', '480'}}})
+			items[#items + 1] = option('choice', 'Quality', 'clip_quality', {choices = {{'high', 'High'}, {'normal', 'Normal'}, {'small', 'Small file'}}})
+			items[#items + 1] = option('toggle', 'With sound', 'clip_sound')
+		end
+		items[#items + 1] = option('toggle', 'With subtitles', 'clip_subtitles', {separator = true})
+		items[#items + 1] = {title = 'Save', icon = 'check', hint = string.format('%.1f s', clips.length()), run = function() menu.close() clips.save() end}
+		items[#items + 1] = {title = 'Never mind', icon = 'close', run = function() clips.clear() menu.close() end}
+		return items
+	end}
+end
+
 -- Everything of this page in one place.
 function M.watching()
 	local lines = require('lib/lines')
@@ -91,6 +125,7 @@ function M.watching()
 	items[#items].separator = true
 	items[#items + 1] = {title = 'Repeat a part', icon = 'loop_ab', hint = A.p.loop_a and (A.p.loop_b and 'On' or 'Set the end') or 'Set the start', run = function() A.act('ab-loop') end}
 	if A.p.has_video then items[#items + 1] = {title = (mp.get_property('video-crop') or '') ~= '' and 'Show the black bars again' or 'Cut off black bars', icon = 'crop', run = function() watch.crop() end} end
+	if A.p.has_video then items[#items + 1] = {title = 'Cut out a clip', icon = 'cut', open = function() return M.clip() end} end
 	return {title = 'While watching', search = false, items = items}
 end
 

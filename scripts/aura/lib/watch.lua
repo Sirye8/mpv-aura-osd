@@ -60,7 +60,7 @@ end
 -- From the picture on screen, for what ffmpeg can't open.
 local function crop_from_screen(by_itself)
 	local ok, ffi = pcall(require, 'ffi')
-	local shot = ok and mp.command_native({'screenshot-raw', 'video', 'bgr0'})
+	local shot = ok and A.grab_now('video')
 	if not shot then return end
 	local p, W, H, stride = ffi.cast('const uint8_t*', shot.data), shot.w, shot.h, shot.stride
 	local function dark_row(y) local n = 0 for x = 0, W - 1, 4 do local i = y * stride + x * 4 if max(p[i], p[i + 1], p[i + 2]) > 26 then n = n + 1 end end return n < W / 4 * 0.01 end

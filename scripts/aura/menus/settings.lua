@@ -249,6 +249,18 @@ page('Mouse', 'tap', function()
 		toggle('Zoom with Ctrl and the wheel', 'wheel_zoom', 'The middle button moves the picture, a middle click goes back'),
 	}
 end)
+page('Clips and screenshots', 'cut', function()
+	return {
+		toggle('Preview of a screenshot', 'screenshot_preview', 'With buttons to copy, find or delete it'),
+		choice('Clips are saved as', 'clip_format', nil, {{'video', 'Video'}, {'gif', 'GIF'}}),
+		choice('Height of a video', 'clip_size', 'Nothing is made bigger', {{'source', 'As it is'}, {'1080', '1080'}, {'720', '720'}, {'480', '480'}}),
+		choice('Quality', 'clip_quality', nil, {{'high', 'High'}, {'normal', 'Normal'}, {'small', 'Small file'}}),
+		toggle('With sound', 'clip_sound'),
+		toggle('With subtitles', 'clip_subtitles'),
+		slider('Width of a GIF', 'clip_gif_width', nil, 240, 960, 80, plain),
+		slider('Pictures a second in a GIF', 'clip_gif_fps', nil, 8, 30, 1, plain),
+	}
+end)
 page('Behavior', 'sliders', function()
 	return {
 		toggle('Show events in a pill', 'event_pill', 'Volume, seeking, tracks and so on'),

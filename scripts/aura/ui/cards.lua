@@ -33,7 +33,7 @@ function M.show(card)
 	if c then
 		c.timer:kill()
 		if c.key_name then mp.remove_key_binding('card-' .. c.key) end
-		for _, k in ipairs({'text', 'icon', 'buttons', 'time', 'bind', 'on_time', 'hold'}) do c[k] = card[k] end
+		for _, k in ipairs({'text', 'icon', 'buttons', 'time', 'bind', 'on_time', 'hold', 'picture'}) do c[k] = card[k] end
 	else
 		c = card
 		c.show, c.y, c.hot = motion.new(0), motion.new(0), {}
@@ -91,19 +91,28 @@ function M.draw()
 	if #list == 0 then return end
 	local s, t = A.s, A.theme
 	local base = bar.on and A.h - bar.top + 10 * s or 24 * s
+	-- The preview over the timeline goes first: the cards step up when it comes under them.
+	local seen = require('ui/tip').box
+	if seen and bar.on then
+		for _, c in ipairs(list) do if not c.gone and c.w and seen[3] + 8 * s > A.w - 14 * s - c.w then base = max(base, A.h - seen[2] + 10 * s) end end
+	end
 	if low.to ~= base then if low.x == 0 then motion.put(low, base) else motion.go(low, base, 'panel', 0.1) end end
 	local away = volume.glass.on and 64 * s or 0
 	if beside.to ~= away then motion.go(beside, away, 'panel', 0.1) end
 	local up = 0
 	for i = #list, 1, -1 do
 		local c = list[i]
-		if c.gone and c.show.x <= 0.004 then table.remove(list, i) end
+		if c.gone and c.show.x <= 0.004 then
+			table.remove(list, i)
+			if c.picture then c.picture(true).hide() end
+		end
 	end
 	for _, c in ipairs(list) do
 		local pad, bh, size = 7 * s, 32 * s, 14 * s
 		local w, h = pad, 46 * s
 		local label = c.text and text.fit(c.text, size, false, min(420 * s, A.w - 220 * s)) or nil
-		local picture = c.picture and c.picture()
+		-- A picture can't fade, so it comes last and goes first.
+		local picture = c.picture and c.picture(c.gone or c.show.x < 0.7)
 		if picture then h = max(h, picture.h + 2 * pad) w = w + picture.w + 4 * s end
 		local tw = label and text.width(label, size) or 0
 		if c.icon and not picture then w = w + 30 * s end
@@ -114,6 +123,7 @@ function M.draw()
 			w = w + widths[n] + (n > 1 and 6 * s or 0)
 		end
 		w = w + pad
+		c.w = w
 		if c.y.to ~= up then if c.show.x < 0.05 then motion.put(c.y, up) else motion.go(c.y, up, 'panel', 0.1) end end
 		local x, y = A.w - 14 * s - w - beside.x, A.h - low.x - c.y.x - h
 		y = others.below(x, y, w, h, true)
@@ -125,7 +135,10 @@ function M.draw()
 		if not c.gone then A.zone({id = 'card-' .. c.key, card = c}, x, y, x + w, y + h) end
 		local cy = y + h / 2
 		local px = x + pad
-		if picture then picture.draw(draw.at(px, y + pad)) px = px + picture.w + 4 * s
+		if picture then
+			local ax, ay = draw.at(px, y + (h - picture.h) / 2)
+			picture.draw(ax, ay, draw.scale())
+			px = px + picture.w + 4 * s
 		elseif c.icon then draw.icon(c.icon, px + 17 * s, cy, 19 * s, t.ink, 0.95) px = px + 30 * s end
 		if label then draw.text(px + (c.icon and 4 or 10) * s, cy, 4, size, label, t.ink, 1) px = px + tw + (c.icon and 12 or 20) * s end
 		for n, b in ipairs(c.buttons or {}) do

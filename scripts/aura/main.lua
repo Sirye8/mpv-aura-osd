@@ -37,7 +37,7 @@ local max, min, abs, ceil = math.max, math.min, math.abs, math.ceil
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
-local put_subs, keep_apart, apart_menu, weigh_signs
+local put_subs, keep_apart, on_line, weigh_signs
 local position, told_time
 
 -- Windows wakes programs 64 times a second unless they ask for better, which we do while something moves.
@@ -80,6 +80,26 @@ end
 local function send(command)
 	busy = busy + 1
 	mp.command_native_async(command, replied)
+end
+
+-- mpv runs the shader for screenshots as well. It leaves them alone by their size, but a film can have the size of the
+-- window, and then the glass has to go away for a moment. That can be seen, so it's only for pictures that are kept.
+local function veil(on) if sent_glass and glass.live and glass.same then send({'change-list', 'glsl-shader-opts', 'add', on and sent_glass or 'aura_n=0'}) end end
+function A.grab_now(what)
+	-- Waited for, or the grab could overtake it.
+	if sent_glass and glass.live and glass.same then mp.command_native({'change-list', 'glsl-shader-opts', 'add', 'aura_n=0'}) end
+	local shot = mp.command_native({name = 'screenshot-raw', flags = what, format = 'bgr0'})
+	veil(true)
+	return shot
+end
+-- A screenshot that is saved is taken from another thread, which needs a moment to begin. No frame is drawn until then.
+function A.screenshot(flags, done)
+	local function take() mp.command_native_async({name = 'screenshot', flags = flags, _flags = {'no-osd'}}, done or function() end) end
+	if not (glass.live and glass.same) then return take() end
+	busy = busy + 1
+	veil(false)
+	take()
+	mp.add_timeout(0.03, function() veil(true) replied() end)
 end
 
 local function progress_wanted()
@@ -145,7 +165,7 @@ function frame()
 
 	local shader, ass = glass.finish(), draw.finish()
 	keep_apart(glass.live and glass.count() > 0)
-	if apart_menu() then weigh_signs() end
+	if on_line() then weigh_signs() end
 	link.boxed(not motion.any())
 	local new = ass ~= sent_ass or shader and shader ~= sent_glass
 	if ass ~= sent_ass then
@@ -403,8 +423,7 @@ glass.behind = behind
 local sign, under = nil, false
 function weigh_signs(new)
 	local drawn = sign and sign:find('\\p[1-9]') and true or false
-	-- A menu is big enough to lie on any line.
-	glass.lines = not drawn and sign ~= nil and sign ~= '' and menu.visible()
+	glass.lines = not drawn and sign ~= nil and sign ~= '' and under
 	if drawn or glass.lines then
 		if not behind.on then behind.start() elseif new then behind.look() end
 	else behind.stop() end
@@ -412,8 +431,9 @@ function weigh_signs(new)
 	if glass.signs.x ~= to then motion.put(glass.signs, to) A.request() end
 end
 local function signs(_, s) sign = s weigh_signs(true) end
-function apart_menu()
-	local now = menu.visible()
+function on_line()
+	local now = glass.crossing or false
+	glass.crossing = false
 	if now == under then return false end
 	under = now
 	return true

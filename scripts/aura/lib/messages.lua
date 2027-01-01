@@ -102,11 +102,15 @@ local function keys(to)
 		-- The right button has a setting of its own.
 		if b.section == 'default' and b.cmd and key ~= 'MBTN_RIGHT' and not moved[key] then
 			local new = (' ' .. b.cmd):gsub('([%s;])show[-_]text(%s)', '%1script-message-to ' .. A.name .. ' show-text%2'):gsub('([%s;])show[-_]progress%f[^%w_-]', '%1script-message-to ' .. A.name .. ' show-progress'):gsub('script%-binding select/([%w-]+)', function(n) return lists[n] and 'script-binding ' .. A.name .. '/' .. lists[n] end):sub(2)
+			-- The glass would be in the picture. Who wants the picture as it is on screen gets it.
+			local flags = b.cmd:match('^[%a%s-]-%f[%w]screenshot%s*([%w+-]*)%s*$') or b.cmd:match('^screenshot%s*([%w+-]*)%s*$')
+			if flags == '' or flags == 'subtitles' or flags == 'video' then new = 'script-message-to ' .. A.name .. ' screenshot ' .. (flags == '' and 'subtitles' or flags) end
 			if new ~= b.cmd then moved[key] = b.cmd mp.commandv('keybind', key, new) end
 		end
 	end
 end
 mp.register_script_message('show-text', function(s, ms) M.text(s, tonumber(ms) and tonumber(ms) >= 0 and tonumber(ms) / 1000 or nil) end)
+mp.register_script_message('screenshot', function(flags) A.screenshot(flags) end)
 mp.register_script_message('show-progress', function() pill.say(A.p.duration and 'seek' or 'message', 'seek', nil, 'info', 'Nothing is playing') end)
 
 -- At level 0 mpv keeps quiet about keys and properties, and still writes what scripts ask for. Who chose another level
@@ -132,7 +136,7 @@ local function dress(to)
 	end
 end
 
-function M.screenshot(name) pill.say('message', 'screenshot', nil, 'camera', 'Screenshot saved', name:match('[^/\\\\]+$')) end
+function M.screenshot(name) require('lib/clips').screenshot(name) end
 
 function M.apply()
 	local want = A.opt.event_pill and A.opt.mpv_messages

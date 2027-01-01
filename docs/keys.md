@@ -29,6 +29,7 @@ On the start screen the arrows move, Enter picks, Delete removes a film from the
 | `bookmarks` | The bookmarks of this file |
 | `dialogue` | All lines of the subtitles, to search and jump to |
 | `speed`, `sleep` | Speed, and the sleep timer |
+| `clip` | Cuts out a part as a video or GIF |
 | `stream`, `stream-quality` | Tools for videos from the web |
 | `profiles` | Profiles that come in pairs, see below |
 | `picture` | Aspect ratio, zoom, colors |
@@ -52,7 +53,8 @@ Press the same key again to close a menu.
 | `show-in-directory`, `open-config-directory` | Opens the folder |
 | `copy-to-clipboard` | Copies the path or link |
 | `paste`, `paste-to-open`, `paste-to-playlist` | Plays or adds what you copied |
-| `screenshot` | Saves a screenshot |
+| `screenshot` | Saves a screenshot and shows it, to copy, find or delete it |
+| `save-clip` | Saves the part that is marked for a clip |
 | `skip` | Skips the opening, ending, recap or sponsor that is playing |
 | `bookmark` | Keeps this moment |
 | `crop` | Cuts off black bars, or shows them again |
@@ -80,6 +82,8 @@ Text that another script writes with `mp.osd_message` can't be moved. It only ge
 | Esc | Clears the search, then closes |
 | Any letter, `/` or Ctrl+F | Searches, in menus with more than a few lines |
 | Tab | Goes through the small buttons of a line |
+| Left, Right, Home, End, with Ctrl by word | Moves in what you typed |
+| Ctrl+A, Ctrl+C, Ctrl+V | Selects, copies and pastes what you typed |
 | Ctrl+Up, Ctrl+Down, Delete | Moves or removes a line in the playlist |
 | Ctrl+V | Pastes a link or path |
 

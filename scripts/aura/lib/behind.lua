@@ -12,7 +12,16 @@ local was, is -- colors before and now
 local melt = motion.new(1)
 local busy, slow, last = false, 2, -9
 
-local function patches(shot)
+-- Takes the tint of the glass off again. Only roughly, which is enough for a blur.
+local function bare(r, g, b, t, palette)
+	local k = min(0.9, palette.body[1] + (palette.body[2] - palette.body[1]) * t)
+	local function one(v, i) return max(0, min(1, (v / 255 - (palette.tint[1][i] + (palette.tint[2][i] - palette.tint[1][i]) * t) * k) / (1 - k))) end
+	r, g, b = one(r, 1), one(g, 2), one(b, 3)
+	local l, s = 0.2126 * r + 0.7152 * g + 0.0722 * b, palette.sat
+	return (l + (r - l) / s) * 255, (l + (g - l) / s) * 255, (l + (b - l) / s) * 255
+end
+
+local function patches(shot, panes, palette)
 	local ok, ffi = pcall(require, 'ffi')
 	if not ok or not shot or not shot.data or shot.w < 64 or shot.h < 64 then return end
 	local src = ffi.cast('const uint8_t*', shot.data)
@@ -22,10 +31,16 @@ local function patches(shot)
 		for x = 0, W - 1 do
 			local b, g, r = 0, 0, 0
 			for j = 0, 5 do
-				local line = floor((y + (j + 0.5) / 6) * ch) * shot.stride
+				local py = floor((y + (j + 0.5) / 6) * ch)
+				local line = py * shot.stride
 				for i = 0, 5 do
-					local at = line + floor((x + (i + 0.5) / 6) * cw) * 4
-					b, g, r = b + src[at], g + src[at + 1], r + src[at + 2]
+					local px = floor((x + (i + 0.5) / 6) * cw)
+					local at = line + px * 4
+					local b1, g1, r1 = src[at], src[at + 1], src[at + 2]
+					for _, p in ipairs(panes) do
+						if px >= p[1] and px < p[3] and py >= p[2] and py < p[4] then r1, g1, b1 = bare(r1, g1, b1, (py - p[2]) / (p[4] - p[2]), palette) break end
+					end
+					b, g, r = b + b1, g + g1, r + r1
 				end
 			end
 			rough[y * W + x] = {r / 9180, g / 9180, b / 9180}
@@ -55,10 +70,13 @@ function M.look()
 	local began = mp.get_time()
 	if began - last < 1 then again.timeout = 1 - began + last again:resume() return end
 	busy, last = true, began
+	-- A film in a window of its own size comes with our glass on it.
+	local glass = require('lib/glass')
+	local panes, palette = glass.live and glass.same and glass.places or {}, glass.palette()
 	mp.command_native_async({name = 'screenshot-raw', flags = 'subtitles', format = 'bgr0'}, function(ok, shot)
 		busy = false
 		if not M.on then return end
-		local new = ok and patches(shot)
+		local new = ok and patches(shot, panes, palette)
 		if new then
 			-- What is half melted now is where the next one starts.
 			if is and was and melt.x < 0.99 then for i = 0, W * H - 1 do local a, b = was[i], is[i] for c = 1, 3 do a[c] = a[c] + (b[c] - a[c]) * melt.x end end

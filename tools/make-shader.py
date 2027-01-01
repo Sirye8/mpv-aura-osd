@@ -4,12 +4,15 @@ from pathlib import Path
 SHAPES = 10  # as in lib/glass.lua
 OUT = Path(__file__).resolve().parent.parent / "scripts" / "aura" / "shaders" / "aura-glass.glsl"
 
-names = ["aura_n", "aura_k", "aura_sat", "aura_shadow", "aura_rim0", "aura_rim1", "aura_fit", "aura_blur", "aura_bend", "aura_fringe"]
+names = ["aura_n", "aura_k", "aura_sat", "aura_shadow", "aura_rim0", "aura_rim1", "aura_fit", "aura_blur", "aura_bend", "aura_fringe", "aura_sw", "aura_sh"]
 names += [f"aura_{e}{c}" for e in "tb" for c in "rgba"]
 names += [f"aura_{c}{i}" for i in range(SHAPES) for c in "xywhro"]
 
 head = "\n".join(f"//!PARAM {n}\n//!TYPE DYNAMIC float\n//!MINIMUM -100000\n//!MAXIMUM 100000\n0.0\n" for n in names)
 shapes = "\n".join(f"    if (aura_n > {i}.5) c = pane(c, soft, p, vec4(aura_x{i}, aura_y{i}, aura_w{i}, aura_h{i}), aura_r{i}, aura_o{i});" for i in range(SHAPES))
+
+# mpv runs shaders for screenshots too. Those have the size of the film, which is told when the window has another one.
+WHEN = "aura_n HOOKED.w aura_sw = HOOKED.h aura_sh = * ! *"
 
 
 def blur(src, dst, axis):
@@ -19,7 +22,7 @@ def blur(src, dst, axis):
 //!SAVE {dst}
 //!WIDTH {src}.w
 //!HEIGHT {src}.h
-//!WHEN aura_n
+//!WHEN {WHEN}
 //!DESC aura blur {axis}
 vec4 hook() {{
     vec4 c = vec4(0.0);
@@ -43,7 +46,7 @@ OUT.write_text(f"""// mpv-aura-osd glass: blurs the picture behind the interface
 //!SAVE AURA_S
 //!WIDTH HOOKED.w 8 /
 //!HEIGHT HOOKED.h 8 /
-//!WHEN aura_n
+//!WHEN {WHEN}
 //!DESC aura shrink
 vec4 hook() {{
     vec4 c = vec4(0.0);
@@ -58,7 +61,7 @@ vec4 hook() {{
 //!HOOK OUTPUT
 //!BIND HOOKED
 //!BIND AURA_B
-//!WHEN aura_n
+//!WHEN {WHEN}
 //!DESC aura glass
 float edge(vec2 p, vec4 s, float r) {{
     vec2 h = s.zw * 0.5;

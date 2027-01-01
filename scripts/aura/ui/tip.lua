@@ -43,6 +43,7 @@ end
 
 function M.draw()
 	local v = show.x
+	M.box = nil
 	if v <= 0.003 or not content then return end
 	local s, t, c = A.s, A.theme, content
 	local th = A.thumb
@@ -58,6 +59,8 @@ function M.draw()
 	local m = 8 * s
 	local x = floor(max(m, min(A.w - m - w, c.x - w / 2)) + 0.5)
 	local y = floor((c.below and c.y + 9 * s or c.y - 9 * s - h) + 0.5)
+	-- Where it will be when it is all there, for what has to make room.
+	if show.to == 1 and not c.below then M.box = {x, y, x + w, y + h} end
 	draw.place(c.x, c.below and y or y + h, v < 1 and 0.6 + 0.4 * v or v, 0, 0, min(1, v * 1.4))
 	glass.pane(x, y, w, h, min(14 * s, h / 2), min(1, v * 1.4), true)
 	local ty = y + h - 5.5 * s - 8.5 * s

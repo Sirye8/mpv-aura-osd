@@ -14,7 +14,11 @@ local function slider(group, title, prop, lo, hi, step, show, middle)
 	return {title = title, kind = 'slider', min = lo, max = hi, step = step, show = show or plain, middle = middle, get = function() return live(prop, middle or lo) end, set = function(v) keep.set(group, prop, v) end}
 end
 local function toggle(group, title, prop) return {title = title, kind = 'toggle', get = function() return live(prop) == true end, set = function(v) keep.set(group, prop, v) end} end
-local function choice(group, title, prop, choices, help) return {title = title, kind = 'choice', help = help, choices = choices, get = function() return live(prop) end, set = function(v) keep.set(group, prop, v) end} end
+local function choice(group, title, prop, choices, help) return {title = title, kind = 'choice', help = help, choices = choices, get = function()
+	-- What we had to allow for lifting lines is not what the user chose.
+	if prop == 'sub-ass-override' and A.subs_allowed then return 'no' end
+	return live(prop)
+end, set = function(v) keep.set(group, prop, v) end} end
 local function keeping(group, help) return {title = 'Keep for the next files', kind = 'toggle', help = help, get = function() return A.opt['keep_' .. group] end, set = function(v) config.set('keep_' .. group, v) keep.switched(group) end} end
 
 --[[ Subtitles ]]

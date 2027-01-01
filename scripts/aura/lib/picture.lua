@@ -1,5 +1,6 @@
 -- Small pictures: taken from what is on screen, and shown on top of everything.
 local mp = require('mp')
+local A = require('lib/app')
 local M = {W = 480, H = 270}
 local max, min, floor = math.max, math.min, math.floor
 
@@ -7,7 +8,7 @@ local max, min, floor = math.max, math.min, math.floor
 function M.take(path, what)
 	local ok, ffi = pcall(require, 'ffi')
 	if not ok then return false end
-	local shot = mp.command_native({'screenshot-raw', what or 'video', 'bgr0'})
+	local shot = A.grab_now(what or 'video')
 	if not shot or not shot.data or shot.w < 16 or shot.h < 16 then return false end
 	local W, H = M.W, M.H
 	local src = ffi.cast('const uint8_t*', shot.data)
@@ -36,6 +37,33 @@ function M.take(path, what)
 	local f = io.open(path, 'wb')
 	if not f then return false end
 	f:write(ffi.string(out, W * H * 4))
+	f:close()
+	return true
+end
+
+-- Gives a picture of the same size round corners, where it is.
+function M.round(path)
+	local ok, ffi = pcall(require, 'ffi')
+	local f = ok and io.open(path, 'rb')
+	if not f then return false end
+	local s = f:read('*a')
+	f:close()
+	local W, H, R = M.W, M.H, 21
+	if #s ~= W * H * 4 then return false end
+	local out = ffi.new('uint8_t[?]', #s)
+	ffi.copy(out, s, #s)
+	for y = 0, H - 1 do
+		for x = 0, W - 1 do
+			local at = (y * W + x) * 4
+			local dx, dy = max(0, R - x - 0.5, x + 0.5 - W + R), max(0, R - y - 0.5, y + 0.5 - H + R)
+			local a = dx > 0 and dy > 0 and max(0, min(1, R - math.sqrt(dx * dx + dy * dy) + 0.5)) or 1
+			if a < 1 then out[at], out[at + 1], out[at + 2] = out[at] * a, out[at + 1] * a, out[at + 2] * a end
+			out[at + 3] = a * 255
+		end
+	end
+	f = io.open(path, 'wb')
+	if not f then return false end
+	f:write(ffi.string(out, #s))
 	f:close()
 	return true
 end

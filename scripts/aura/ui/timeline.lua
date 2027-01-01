@@ -8,6 +8,7 @@ local theme = require('lib/theme')
 local skips = require('lib/skips')
 local watch = require('lib/watch')
 local tip = require('ui/tip')
+local clips = require('lib/clips')
 local M = {thick = motion.new(0), over = false, drag = nil}
 local max, min, abs, floor = math.max, math.min, math.abs, math.floor
 local x0, x1 = 0, 1 -- in window pixels, after the last draw
@@ -72,6 +73,12 @@ function M.zone(top)
 		press = function(x, y)
 			if not A.p.duration then return end
 			M.drag = {at = time_at(x), x = x, y = y}
+			-- The ends of a clip can be taken hold of.
+			if clips.a then
+				local function far(t) return abs(x0 + (x1 - x0) * t / A.p.duration - x) end
+				local near = far(clips.b) <= far(clips.a) and 'b' or 'a'
+				if far(clips[near]) < 9 * A.s then M.drag.clip = near end
+			end
 			seek(M.drag.at)
 		end,
 		drag = function(x, y)
@@ -85,6 +92,7 @@ function M.zone(top)
 				d.at = time_at(x)
 			end
 			d.x = x
+			if d.clip and clips.a then clips.set(d.clip, d.at) end
 			seek(d.at)
 		end,
 		release = function()
@@ -199,6 +207,11 @@ function M.draw(x, w, cy)
 	end
 	for _, l in ipairs({A.p.loop_a or false, A.p.loop_b or false}) do
 		if l then draw.box(x + w * l / d - s, cy - 8 * s, x + w * l / d + s, cy + 8 * s, s, t.warn, 1) end
+	end
+	if clips.a then
+		local ca, cb = x + w * clips.a / d, x + w * clips.b / d
+		draw.box(ca, cy - 6 * s, cb, cy + 6 * s, 3 * s, t.warn, 0.35)
+		for _, cx in ipairs({ca, cb}) do draw.box(cx - 2.5 * s, cy - 9 * s, cx + 2.5 * s, cy + 9 * s, 2.5 * s, t.warn, 1) end
 	end
 	local knob = (style == 'thick' or style == 'liquid') and 0.9 + 0.1 * th or 1
 	if style == 'liquid' and th < 0.05 then return end

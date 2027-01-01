@@ -461,7 +461,15 @@ act['pause-after-line'] = function()
 	lines.pause_after(not lines.pausing)
 	say('pause', 'Pause after each line', lines.pausing and 'On' or 'Off')
 end
-function act.screenshot() A.run('no-osd', 'screenshot') say('camera', 'Screenshot saved') end
+function act.screenshot()
+	A.screenshot('subtitles', function(ok, r)
+		-- With `mpv_messages` the log tells about it, as for every other key.
+		if not ok then say('warning', 'The screenshot could not be saved')
+		elseif not (A.opt.event_pill and A.opt.mpv_messages) then require('lib/clips').screenshot(r and r.filename or '') end
+	end)
+end
+function act.clip() if require('lib/clips').mark() then A.menu('clip') end end
+act['save-clip'] = function() require('lib/clips').save() end
 function act.reload() require('menus/stream').reload() end
 function act.live() require('menus/stream').live() end
 
@@ -519,6 +527,7 @@ local function do_row(title, icon, name) return {title = title, icon = icon, hin
 local function tools()
 	local items = {
 		do_row('Screenshot', 'camera', 'screenshot'),
+		A.p.has_video and A.p.duration and {title = 'Cut out a clip', icon = 'cut', open = function() return M.clip() end} or page_row('Sound', 'audio', 'sound'),
 		page_row('Output device', 'device', 'audio-device'),
 		{title = 'Statistics', icon = 'chart', run = function() A.command('stats/display-stats-toggle') end},
 		do_row('Copy path or link', 'copy', 'copy-to-clipboard'),
@@ -586,7 +595,7 @@ function M.ask_text(title, now, done)
 	data.on_search(data.query)
 end
 for name, fn in pairs({['subtitle-style'] = 'subtitle_style', sound = 'sound', shaders = 'shaders', looks = 'looks'}) do M[name] = function() return require('menus/player')[fn]() end end
-for _, n in ipairs({'bookmarks', 'dialogue', 'speed', 'sleep'}) do M[n] = function() return require('menus/watch')[n]() end end
+for _, n in ipairs({'bookmarks', 'dialogue', 'speed', 'sleep', 'clip'}) do M[n] = function() return require('menus/watch')[n]() end end
 function M.settings() return require('menus/settings').menu() end
 M['stream-quality'] = function() return require('menus/stream').quality() end
 function M.stream() return require('menus/stream').menu() end

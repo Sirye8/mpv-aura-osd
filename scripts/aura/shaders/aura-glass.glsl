@@ -61,6 +61,18 @@
 //!MAXIMUM 100000
 0.0
 
+//!PARAM aura_sw
+//!TYPE DYNAMIC float
+//!MINIMUM -100000
+//!MAXIMUM 100000
+0.0
+
+//!PARAM aura_sh
+//!TYPE DYNAMIC float
+//!MINIMUM -100000
+//!MAXIMUM 100000
+0.0
+
 //!PARAM aura_tr
 //!TYPE DYNAMIC float
 //!MINIMUM -100000
@@ -474,7 +486,7 @@
 //!SAVE AURA_S
 //!WIDTH HOOKED.w 8 /
 //!HEIGHT HOOKED.h 8 /
-//!WHEN aura_n
+//!WHEN aura_n HOOKED.w aura_sw = HOOKED.h aura_sh = * ! *
 //!DESC aura shrink
 vec4 hook() {
     vec4 c = vec4(0.0);
@@ -489,7 +501,7 @@ vec4 hook() {
 //!SAVE AURA_H
 //!WIDTH AURA_S.w
 //!HEIGHT AURA_S.h
-//!WHEN aura_n
+//!WHEN aura_n HOOKED.w aura_sw = HOOKED.h aura_sh = * ! *
 //!DESC aura blur x
 vec4 hook() {
     vec4 c = vec4(0.0);
@@ -507,7 +519,7 @@ vec4 hook() {
 //!SAVE AURA_B
 //!WIDTH AURA_H.w
 //!HEIGHT AURA_H.h
-//!WHEN aura_n
+//!WHEN aura_n HOOKED.w aura_sw = HOOKED.h aura_sh = * ! *
 //!DESC aura blur y
 vec4 hook() {
     vec4 c = vec4(0.0);
@@ -523,7 +535,7 @@ vec4 hook() {
 //!HOOK OUTPUT
 //!BIND HOOKED
 //!BIND AURA_B
-//!WHEN aura_n
+//!WHEN aura_n HOOKED.w aura_sw = HOOKED.h aura_sh = * ! *
 //!DESC aura glass
 float edge(vec2 p, vec4 s, float r) {
     vec2 h = s.zw * 0.5;

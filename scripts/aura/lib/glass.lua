@@ -23,11 +23,17 @@ local function ensure(_, list)
 end
 mp.observe_property('glsl-shaders', 'native', ensure)
 
+local shot = {0, 0}
+M.places = {}
 -- `dims` is osd-dimensions, `params` video-target-params: bright HDR output would need other colours, and
 -- a turned picture other places.
 function M.setup(vo, dims, params, rotated)
 	local w, h = (dims.w or 0) - max(0, dims.ml or 0) - max(0, dims.mr or 0), (dims.h or 0) - max(0, dims.mt or 0) - max(0, dims.mb or 0)
 	video[1], video[2], video[3], video[4] = max(0, dims.ml or 0), max(0, dims.mt or 0), max(0, dims.ml or 0) + w, max(0, dims.mt or 0) + h
+	-- The size of a screenshot, unless the window shows the film at just that size.
+	local sw, sh = params and params.dw or 0, params and params.dh or 0
+	M.same = math.abs(sw - w) < 1 and math.abs(sh - h) < 1
+	shot[1], shot[2] = M.same and 0 or sw, M.same and 0 or sh
 	local hdr = params and (params.gamma == 'pq' or params.gamma == 'hlg')
 	local live = M.mode == 'live' and vo == 'gpu-next' and params ~= nil and w > 1 and h > 1 and not hdr and not rotated
 	if live ~= M.live then
@@ -37,7 +43,8 @@ function M.setup(vo, dims, params, rotated)
 end
 
 function M.count() return count end
-function M.start(p, s) palette, scale, count = p, s, 0 end
+function M.start(p, s) palette, scale, count, M.places = p, s, 0, {} end
+function M.palette() return palette end
 
 local function rim(x0, y0, x1, y1, r, o, cut)
 	local a = (palette.rim[1] + palette.rim[2]) / 2 * o
@@ -67,6 +74,7 @@ function M.pane(x, y, w, h, r, o, over)
 		panes[count + 1] = format('aura_x%d=%.2f,aura_y%d=%.2f,aura_w%d=%.2f,aura_h%d=%.2f,aura_r%d=%.2f,aura_o%d=%.3f',
 			count, x0 - video[1], count, y0 - video[2], count, x1 - x0, count, y1 - y0, count, r, count, o)
 		count = count + 1
+		M.places[count] = {x0 - video[1], y0 - video[2], x1 - video[1], y1 - video[2]}
 		-- A lot of text needs a calmer ground than a few icons.
 		if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
 		-- Drawn signs can cover the whole picture, and this glass with it.
@@ -77,14 +85,18 @@ function M.pane(x, y, w, h, r, o, over)
 				rim(x0, y0, x1, y1, r, o)
 			else draw.raw(x0, y0, x1, y1, r, palette.flat, signs) end
 		end
-		if signs == 0 and over == 'menu' and M.lines and M.behind.pane(x0, y0, x1, y1, r, o, palette) then
-			signs = 1
-			if palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
-			rim(x0, y0, x1, y1, r, o)
-		end
 		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
 		-- Lines stand in the middle; what is beside one stays as clear as it is.
 		local mid, half = (video[1] + video[3]) / 2, M.line * (video[4] - video[2]) / 2
+		-- What can lie on a line gets the glass that is used above signs, as soon as there is a picture for it.
+		if signs == 0 and over and x1 > mid - half and x0 < mid + half and y1 > video[2] + (video[4] - video[2]) * 0.7 then
+			M.crossing = true
+			if M.lines and M.behind.pane(x0, y0, x1, y1, r, o, palette) then
+				signs = 1
+				if palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, (over == 'menu' and 0.28 or 0.12) * o) end
+				rim(x0, y0, x1, y1, r, o)
+			end
+		end
 		local dense = M.subs > 0 and x1 > mid - half and x0 < mid + half and (over == 'menu' and 0.84 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
 		-- They are nearly always at the bottom; what is higher up stays as clear as it is.
 		if dense > signs and dense > 0.004 and y1 > video[2] + (video[4] - video[2]) * 0.7 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
@@ -102,7 +114,7 @@ function M.finish()
 	used = true
 	for i = #panes, count + 1, -1 do panes[i] = nil end
 	local t, b = palette.tint[1], palette.tint[2]
-	local s = format('aura_n=%d,aura_blur=%.2f,aura_bend=%.2f,aura_fringe=%.2f', count, M.blur, M.bend, M.fringe)
+	local s = format('aura_n=%d,aura_sw=%d,aura_sh=%d,aura_blur=%.2f,aura_bend=%.2f,aura_fringe=%.2f', count, shot[1], shot[2], M.blur, M.bend, M.fringe)
 	if count > 0 then
 		s = format('%s,aura_k=%.3f,aura_sat=%.2f,aura_shadow=%.2f,aura_rim0=%.3f,aura_rim1=%.3f,aura_fit=%.3f,aura_tr=%.4f,aura_tg=%.4f,aura_tb=%.4f,aura_ta=%.3f,aura_br=%.4f,aura_bg=%.4f,aura_bb=%.4f,aura_ba=%.3f,%s',
 			s, scale, palette.sat, M.shadow * palette.shadow, palette.rim[1], palette.rim[2], palette.fit, t[1], t[2], t[3], palette.body[1], b[1], b[2], b[3], palette.body[2], table.concat(panes, ','))
