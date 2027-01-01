@@ -35,9 +35,11 @@ mp.register_event('start-file', function() known, known_for = nil, nil end)
 local function again()
 	local pos, duration = mp.get_property_number('time-pos'), mp.get_property_number('duration')
 	local live = not duration or duration <= 0 or not mp.get_property_bool('seekable')
+	local path = mp.get_property('path')
 	local function back()
 		mp.unregister_event(back)
-		if pos and not live then mp.commandv('seek', pos, 'absolute') end
+		-- When it can't be loaded, the next file is another one.
+		if pos and not live and mp.get_property('path') == path then mp.commandv('seek', pos, 'absolute') end
 	end
 	mp.register_event('file-loaded', back)
 	A.run('playlist-play-index', 'current')

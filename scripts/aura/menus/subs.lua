@@ -131,7 +131,7 @@ local function save_to(name, language)
 	else
 		dir = mp.command_native({'expand-path', '~~home/subtitles'})
 		stem = safe(mp.get_property('media-title', 'subtitles'))
-		mp.command_native({name = 'subprocess', playback_only = false, capture_stdout = true, capture_stderr = true, args = files.windows and {'cmd', '/c', 'mkdir', (dir:gsub('/', '\\'))} or {'mkdir', '-p', dir}})
+		if not utils.file_info(dir) then files.make(dir) end
 	end
 	-- Only ever a file of subtitles, whatever the site calls it.
 	local ending = files.kind(name or '', 'sub') and name:match('%.(%w+)$') or 'srt'
