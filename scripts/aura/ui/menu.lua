@@ -359,16 +359,31 @@ local function index_of(p, item)
 	for i, other in ipairs(p.all) do if other == item then return i end end
 end
 
+-- What a row is set to. Asking mpv in every frame would hold the frames up.
+local function value_of(item)
+	local now = mp.get_time()
+	if not item.fresh or now > item.fresh then item.now, item.fresh = item.get(), now + 0.15 end
+	return item.now
+end
+-- Shows the new value at once and looks a little later whether it took.
+local look
+local function change(item, v)
+	item.now, item.fresh = v, mp.get_time() + 0.4
+	item.set(v)
+	if look then look:kill() end
+	look = mp.add_timeout(0.45, A.request)
+end
+
 local function adjust(item, dir)
-	local v = item.get()
-	if item.kind == 'toggle' then item.set(not v)
+	local v = value_of(item)
+	if item.kind == 'toggle' then change(item, not v)
 	elseif item.kind == 'slider' then
 		local to = max(item.min, min(item.max, v + dir * item.step))
-		item.set(floor(to / item.step + 0.5) * item.step)
+		change(item, floor(to / item.step + 0.5) * item.step)
 	else
 		local at = 1
 		for i, c in ipairs(item.choices) do if c[1] == v then at = i end end
-		item.set(item.choices[(at - 1 + dir) % #item.choices + 1][1])
+		change(item, item.choices[(at - 1 + dir) % #item.choices + 1][1])
 	end
 	A.request()
 end
@@ -575,7 +590,7 @@ end
 -- What sits at the right end of a row that can be set. Returns how much room it takes.
 local function control(p, i, item, xr, cy, live)
 	local s, t = A.s, A.theme
-	local v = item.get()
+	local v = value_of(item)
 	if item.kind == 'toggle' then
 		local k = max(-0.1, min(1.1, knob(p, item.title, v and 1 or 0)))
 		local w, h = 36 * s, 20 * s
@@ -598,7 +613,7 @@ local function control(p, i, item, xr, cy, live)
 			local function to(px)
 				local n = item.min + max(0, min(1, (px - x0) / (x1 - x0))) * (item.max - item.min)
 				n = floor(n / item.step + 0.5) * item.step
-				if n ~= item.get() then item.set(n) end
+				if n ~= value_of(item) then change(item, n) end
 			end
 			A.zone({id = 'menu-slide-' .. i, press = function(px) choose(p, i) to(px) end, drag = to, release = function() end,
 				wheel = function(d) adjust(item, d) end}, x - 8 * s, cy - 15 * s, x + w + 8 * s, cy + 15 * s)
@@ -613,7 +628,7 @@ local function control(p, i, item, xr, cy, live)
 			if on > 0.01 then draw.circle(cx, cy, 10.5 * s * on, t.ink, 0.95) end
 			draw.circle(cx, cy, 8 * s, c[3], 1)
 			if live then
-				A.zone({id = 'menu-color-' .. i .. n, press = function() choose(p, i) item.set(c[1]) end, release = function() end}, cx - d / 2, cy - 15 * s, cx + d / 2, cy + 15 * s)
+				A.zone({id = 'menu-color-' .. i .. n, press = function() choose(p, i) change(item, c[1]) end, release = function() end}, cx - d / 2, cy - 15 * s, cx + d / 2, cy + 15 * s)
 			end
 		end
 		return d * #item.choices
@@ -689,7 +704,14 @@ local function draw_page(p, x, y, w, h, live)
 	end
 	if #p.items == 0 then draw.text(x + w / 2, top + 22 * s, 5, 13.5 * s, p.data.empty or 'Nothing found', t.ink, t.faint) end
 	local size, small = 14 * s, 12.5 * s
-	for i, item in ipairs(p.items) do
+	-- The first row in sight, found by halving: a playlist can have thousands.
+	local first, last = 1, #p.items
+	while first < last do
+		local mid = floor((first + last + 1) / 2)
+		if off + p.tops[mid] <= top then first = mid else last = mid - 1 end
+	end
+	for i = first, #p.items do
+		local item = p.items[i]
 		local ry, rh = off + p.tops[i], row_height(item)
 		if ry > bottom then break end
 		if ry + rh > top then

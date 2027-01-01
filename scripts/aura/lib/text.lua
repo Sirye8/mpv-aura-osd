@@ -15,9 +15,18 @@ local function advance(t, c)
 	return t[u] or (u >= 0x1100 and 1000 or 620)
 end
 
+-- The same texts are asked for in every frame.
+local known, count = {{}, {}}, 0
 function M.width(s, size, bold)
-	local t, w = widths[bold and 2 or 1], 0
-	for c in each(s) do w = w + advance(t, c) end
+	local face = bold and 2 or 1
+	local w = known[face][s]
+	if not w then
+		w = 0
+		for c in each(s) do w = w + advance(widths[face], c) end
+		if count >= 3000 then known, count = {{}, {}}, 0 end
+		known[face][s] = w
+		count = count + 1
+	end
 	return w * size / 1000
 end
 
