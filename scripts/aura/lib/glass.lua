@@ -66,7 +66,7 @@ function M.pane(x, y, w, h, r, o, over)
 		-- A lot of text needs a calmer ground than a few icons.
 		if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
 		-- Drawn signs can cover the whole picture, and this glass with it.
-		local signs = 0.86 * max(0, min(1, M.signs.x)) * o
+		local signs = 0.98 * max(0, min(1, M.signs.x)) * o
 		if signs > 0.004 then draw.raw(x0, y0, x1, y1, r, palette.flat, signs) end
 		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
 		-- Lines stand in the middle; what is beside one stays as clear as it is.

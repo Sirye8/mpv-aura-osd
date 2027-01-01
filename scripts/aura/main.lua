@@ -402,7 +402,8 @@ rest_of_sign:kill()
 local function signs(_, s)
 	if s and s:find('\\p[1-9]') then
 		rest_of_sign:kill()
-		if glass.signs.to == 0 then motion.go(glass.signs, 1, 'fade', 0.004) A.request() end
+		-- At once: a sign is there from one picture to the next.
+		if glass.signs.to == 0 or glass.signs.x < 1 then motion.put(glass.signs, 1) A.request() end
 	elseif glass.signs.to ~= 0 and not rest_of_sign:is_enabled() then rest_of_sign:resume() end
 end
 function keep_apart(on)
