@@ -50,4 +50,16 @@ function A.run(...)
 	end)
 end
 
+-- Rich Presence can ask whether to save an episode to a list before the file is left. It hears about keys by itself,
+-- but not about our buttons. `command` is what it runs after that, `go` what we do without it.
+function A.leave(command, go)
+	for _, b in ipairs(mp.get_property_native('input-bindings') or {}) do
+		if (b.cmd or ''):find('mpv_rich_presence/rich%-presence%-menu') then
+			mp.commandv('script-message-to', 'mpv_rich_presence', 'review-before', command)
+			return
+		end
+	end
+	go()
+end
+
 return A

@@ -21,7 +21,7 @@ function M.draw()
 		{id = 'top-min', icon = 'minimize', tip = 'Minimize', action = function() A.run('cycle', 'window-minimized') end},
 		{id = 'top-max', icon = (A.p.maximized or A.p.fullscreen) and 'restore' or 'maximize', tip = (A.p.maximized or A.p.fullscreen) and 'Restore' or 'Maximize',
 			action = function() A.run('cycle', A.p.fullscreen and 'fullscreen' or 'window-maximized') end},
-		{id = 'top-close', icon = 'close', tip = 'Close', action = function() A.run('quit') end},
+		{id = 'top-close', icon = 'close', tip = 'Close', action = function() A.leave('quit', function() A.run('quit') end) end},
 	}
 	local bw = 36 * s
 	local w = #list * bw + 2 * pad

@@ -345,8 +345,15 @@ local function go(by)
 	say('info', by > 0 and 'This is the last file' or 'This is the first file')
 	return false
 end
-function act.next() go(1) end
-function act.prev() go(-1) end
+act['next-now'] = function() go(1) end
+act['prev-now'] = function() go(-1) end
+-- `uosc/next` comes back here as `next-now`. It is the only way to come back that Rich Presence knows for every file.
+local function leave(name, by)
+	local function now() go(by) end
+	if mp.commandv('script-message-to', 'uosc', 'aura-asks') then A.leave('script-binding uosc/' .. name, now) else now() end
+end
+function act.next() leave('next', 1) end
+function act.prev() leave('prev', -1) end
 local function open_neighbour(by) local path = files.neighbour(by) if path then A.run('loadfile', path) end end
 act['next-file'] = function() open_neighbour(1) end
 act['prev-file'] = function() open_neighbour(-1) end
@@ -493,7 +500,7 @@ local function default_menu()
 	if loaded then add({title = 'Tools', icon = 'sliders', open = tools}) end
 	add(page_row('Keys and commands', 'keyboard', 'keybinds'))
 	add({title = 'Settings', icon = 'settings', open = function() return require('menus/settings').menu() end})
-	add({title = 'Quit', icon = 'power', run = function() mp.command('quit') end})
+	add({title = 'Quit', icon = 'power', run = function() A.leave('quit', function() mp.command('quit') end) end})
 	return items
 end
 function M.menu()

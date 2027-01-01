@@ -8,7 +8,7 @@ for _, name in ipairs({'open-menu', 'update-menu', 'select-menu-item', 'close-me
 end
 
 -- Bindings that go by another name in Aura.
-local other = {['toggle-title'] = 'flash-title', ['flash-top-bar'] = 'flash-ui', ['flash-volume'] = 'flash-ui', ['flash-speed'] = 'flash-ui', ['flash-progress'] = 'flash-ui', ['toggle-progress'] = 'toggle-ui'}
+local other = {next = 'next-now', prev = 'prev-now', ['toggle-title'] = 'flash-title', ['flash-top-bar'] = 'flash-ui', ['flash-volume'] = 'flash-ui', ['flash-speed'] = 'flash-ui', ['flash-progress'] = 'flash-ui', ['toggle-progress'] = 'toggle-ui'}
 for _, name in ipairs({'menu', 'menu-blurred', 'subtitles', 'audio', 'video', 'playlist', 'chapters', 'editions', 'audio-device', 'stream-quality', 'open-file', 'items', 'keybinds', 'profiles',
 	'download-subtitles', 'load-subtitles', 'load-audio', 'load-video', 'next', 'prev', 'first', 'last', 'next-file', 'prev-file', 'first-file', 'last-file', 'shuffle', 'delete-file-next',
 	'delete-file-prev', 'delete-file-quit', 'show-in-directory', 'open-config-directory', 'copy-to-clipboard', 'paste', 'paste-to-open', 'paste-to-playlist', 'toggle-ui', 'flash-ui', 'flash-timeline',

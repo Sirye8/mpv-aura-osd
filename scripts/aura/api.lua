@@ -28,6 +28,10 @@ for _, name in ipairs({'next', 'prev', 'first', 'last', 'next-file', 'prev-file'
 	'show-in-directory', 'open-config-directory', 'copy-to-clipboard', 'paste', 'paste-to-open', 'paste-to-playlist', 'screenshot', 'reload', 'live'}) do
 	mp.add_key_binding(nil, name, function() A.act(name) end)
 end
+-- For keys made for uosc: Rich Presence has already had its say then.
+for _, name in ipairs({'next', 'prev'}) do
+	mp.add_key_binding(nil, name .. '-now', function() do_or(name, menus().act[name .. '-now']) end)
+end
 local function at_pointer() A.menu('menu', {kind = 'pointer', x = A.mouse.x, y = A.mouse.y}) end
 mp.add_key_binding(nil, 'menu-blurred', at_pointer)
 -- A key that input.conf uses for something else stays with that.
