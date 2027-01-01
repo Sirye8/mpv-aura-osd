@@ -131,7 +131,7 @@ end
 --[[ Sound ]]
 
 function M.sound()
-	local sound = require('lib/sound')
+	local sound = require('lib/equalizer')
 	local presets = {}
 	for _, p in ipairs(sound.presets) do presets[#presets + 1] = {p[1], p[2]} end
 	return {title = 'Sound', type = 'sound', keep_open = true, search = false, width = 340, build = function()
