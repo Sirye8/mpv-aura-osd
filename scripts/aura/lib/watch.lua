@@ -33,6 +33,7 @@ function M.mark()
 		{'Name it', function() M.rename(m) end}, {'Undo', function() M.unmark(m) end}}})
 end
 function M.unmark(m) for i, o in ipairs(M.marks) do if o == m then table.remove(M.marks, i) end end save() end
+function M.forget_all() M.marks = {} store.open('bookmarks'):clear() M.version = (M.version or 0) + 1 A.request() end
 function M.rename(m)
 	local menus, menu = require('menus/init'), require('ui/menu')
 	if not menu.on then menu.open({title = 'Bookmark', items = {}}) end

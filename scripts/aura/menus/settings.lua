@@ -153,7 +153,8 @@ local names = {
 	{'bookmark', 'Add a bookmark', 'chapters'}, {'dialogue', 'Dialogue', 'chat'}, {'sleep', 'Sleep timer', 'moon'}, {'crop', 'Black bars', 'crop'}, {'ab-loop', 'Repeat a part', 'loop_ab'},
 	{'previous-frame', 'One frame back', 'frame_previous'}, {'next-frame', 'One frame forward', 'frame_next'},
 }
-local function buttons(k, title)
+local function buttons(k, title, all)
+	local names = all or names
 	return function()
 		return {title = title, keep_open = true, search = false, foot = 'Click to show or hide, Ctrl+Up and Ctrl+Down to move', build = function()
 			local on, at, by = {}, {}, {}
@@ -233,11 +234,47 @@ end)
 page('Start and history', 'home', function()
 	return {
 		choice('Start screen', 'start_screen', 'What is there when nothing plays', {{'full', 'Full'}, {'compact', 'Compact'}, {'off', 'Off'}}),
-		choice('Its background', 'start_background', nil, {{'film', 'Last film'}, {'gradient', 'Gradient'}, {'plain', 'Plain'}}),
+		choice('Its background', 'start_background', 'The blurred picture of the last film, or something calmer', {{'film', 'Last film'}, {'gradient', 'Gradient'}, {'plain', 'Plain'}}),
+		slider('Recent films on it', 'start_recent', 'As many as there is room for', 0, 15, 1, function(v) return v == 0 and 'None' or plain(v) end),
+		{title = 'Its buttons', key = 'start_buttons', open = buttons('start_buttons', 'Start screen', require('ui/start').buttons)},
+		toggle('Pinned folders', 'start_pinned', 'Folders have a pin in the file browser'),
+		toggle('Type to search', 'start_search', 'Letters look through what you watched, on the start screen'),
 		toggle('Go back to it at the end', 'return_to_start', 'After the last file'),
 		toggle('Remember what I watch', 'history', link.on and 'Only on this computer, and never files that are private in rich presence' or 'Only on this computer'),
 	}
 end)
+-- What is remembered, each with its own way out.
+local function kept_data()
+	local function count(name) local n = 0 for _ in pairs(store.open(name).data) do n = n + 1 end return n end
+	local function row(title, icon, n, what, clear)
+		if n == 0 then return {title = title, icon = icon, hint = 'Nothing', selectable = false} end
+		return {title = title, icon = icon, open = function()
+			return {title = title, search = false, keep_open = true, items = {
+				{title = what, icon = 'check', run = function() clear() menu.back() require('menus/init').say('check', 'Forgotten') end},
+				{title = 'Keep', icon = 'close', run = function() menu.back() end},
+			}}
+		end}
+	end
+	local function empty(name) return function() store.open(name):clear() end end
+	return {title = 'Saved data', keep_open = true, search = false, width = 340, foot = 'All of it is only on this computer', build = function()
+		local start = require('ui/start')
+		local items = {
+			row('What I watched', 'history', count('history'), 'Forget all of it', function() require('lib/history').clear() start.collect() end),
+			row('Bookmarks', 'chapters', count('bookmarks'), 'Remove them from every file', function() require('lib/watch').forget_all() end),
+			row('Pinned folders', 'pin', #files.pinned(), 'Unpin all', function() empty('folders')() start.collect() end),
+			row('Answers of the web', 'globe', count('web'), 'Forget all of them', empty('web')),
+			row('Saved looks', 'palette', count('looks'), 'Remove all of them', empty('looks')),
+			row('Subtitles, sound and picture', 'sliders', count('player'), 'Put them back', function()
+				for _, g in ipairs({'subtitles', 'sound', 'picture'}) do require('lib/keep').reset(g) end
+				empty('player')()
+			end),
+		}
+		items[#items].separator = true
+		items[#items + 1] = {title = 'Show the folder', icon = 'folder', run = function() files.show(store.dir()) end}
+		return items
+	end}
+end
+
 page('Mouse', 'tap', function()
 	return {
 		toggle('Click to pause', 'click_to_pause', 'From the next start'),
@@ -247,6 +284,7 @@ page('Mouse', 'tap', function()
 		toggle('Drag up and down', 'drag_up_down', 'Volume at the right, brightness at the left'),
 		toggle('Drag subtitles up and down', 'drag_subtitles'),
 		toggle('Zoom with Ctrl and the wheel', 'wheel_zoom', 'The middle button moves the picture, a middle click goes back'),
+		toggle('Zoom snaps', 'zoom_snap', 'Stops at round sizes and where the window is full, without a gap at an edge'),
 	}
 end)
 page('Clips and screenshots', 'cut', function()
@@ -358,6 +396,7 @@ function M.menu()
 	for _, p in ipairs(pages) do items[#items + 1] = {title = p.title, icon = p.icon, open = open_page(p)} end
 	items[#items].separator = true
 	items[#items + 1] = {title = 'Saved looks', icon = 'editions', open = looks}
+	items[#items + 1] = {title = 'Saved data', icon = 'drive', open = kept_data}
 	items[#items + 1] = {title = 'Open aura.conf', icon = 'file', run = function() if config.save_all() then files.show(config.path()) end end}
 	items[#items + 1] = {title = 'Reset everything', icon = 'reset', items = {
 		{title = 'Put every setting back', icon = 'check', run = function() config.reset() end},
@@ -371,6 +410,7 @@ function M.menu()
 				for _, r in ipairs(list) do if not r.heading then r.keep_open = true r.hint = r.hint or p.title all[#all + 1] = r end end
 			end
 		end
+		for i = #pages + 1, #items do all[#all + 1] = items[i] end
 		return all
 	end}
 end
