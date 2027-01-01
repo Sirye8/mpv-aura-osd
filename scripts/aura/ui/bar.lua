@@ -125,7 +125,7 @@ end
 function M.set(on, x)
 	for _, p in ipairs({M.left, M.pill, M.right, M.line}) do
 		local want = on
-		if p == M.line and A.opt.timeline ~= 'island' then want = false end
+		if p == M.line and A.opt.timeline ~= 'island' and not M.folds then want = false end
 		if wide and (p == M.left or p == M.right) then want = false end
 		p:set(want, x)
 	end
@@ -134,12 +134,48 @@ end
 function M.point(x, y) for _, p in ipairs({M.left, M.pill, M.right, M.line}) do p:point(x, y) end end
 function M.visible() return M.left:visible() or M.pill:visible() or M.right:visible() or M.line:visible() end
 
+-- Goes to another width with a swing, but at once with the window. Another size of everything takes it along.
+local function eased(m, target, p)
+	if m.for_s and m.for_s ~= A.s then
+		local k = A.s / m.for_s
+		m.x, m.to, m.v, m.for_s = m.x * k, m.to * k, m.v * k, A.s
+	end
+	if math.abs(m.to - target) > 0.001 then
+		if m.x == 0 or target == 0 or not p:visible() or m.for_w ~= A.w then motion.put(m, target) else motion.go(m, target, 'panel', 0.1) end
+		m.for_w, m.for_s = A.w, A.s
+	end
+	return m.x
+end
+local left_w, right_w = motion.new(0), motion.new(0)
+local fold -- 0 with the timeline on a piece of its own, 1 with it in the pill
+
+-- Buttons that come pop in, and those that go fade away where they stood.
+local function changes(p, list)
+	local had, have, same = p.had, {}, #list == p.count
+	for _, b in ipairs(list) do
+		have[b.id] = b
+		same = same and had and had[b.id] ~= nil
+	end
+	p.count = #list
+	if same then p.had = have return end
+	if had and p.show.x > 0.9 then
+		for id in pairs(have) do if not had[id] then p:born(id) end end
+		for id, b in pairs(had) do
+			if have[id] then p:keep(id, b.x) elseif b.x then p:bury(b) end
+		end
+	end
+	p.had = have
+end
+
 local function row(p, list, x, y, w, h, pad)
+	changes(p, list)
 	if #list == 0 or not p:begin(x, y, w, h, h / 2) then draw.home() return end
+	p:ghosts(y + h / 2)
 	A.zone({id = 'glass', wheel = step_volume}, x, y, x + w, y + h)
 	x = x + pad
 	for _, b in ipairs(list) do
 		p:button(b, x, y + h / 2, h)
+		b.x = x + b.w / 2
 		x = x + b.w
 	end
 end
@@ -150,7 +186,19 @@ function M.draw()
 	local island = A.opt.timeline == 'island'
 	local y = A.h - m - h
 	local lh = 38 * s
-	M.top = island and y - gap - lh or y
+	local in_pill = island and 0 or 1
+	fold = fold or motion.new(in_pill)
+	if fold.to ~= in_pill then
+		if M.pill:visible() then motion.go(fold, in_pill, 'morph', 0.002) M.folds = true else motion.put(fold, in_pill) end
+	end
+	local f = max(0, min(1, fold.x))
+	if M.folds then
+		-- On the way, it is as much there as the pill is.
+		if fold.x == fold.to then M.folds = false end
+		M.line.on = M.pill.on and (M.folds or island)
+		motion.put(M.line.show, (M.folds or island) and M.pill.show.x or 0)
+	end
+	M.top = y - (gap + lh) * (1 - f)
 	-- Names go above the timeline: what lies on glass would show through other glass on top of it.
 	M.left.tip_y, M.pill.tip_y, M.right.tip_y = M.top, M.top, M.top
 	-- All of it covers the same distance, and so moves as one.
@@ -188,26 +236,27 @@ function M.draw()
 	elseif wide then
 		wide = false
 	end
-	if width.to ~= target then
-		if width.x == 0 or not M.pill:visible() or width.for_w ~= A.w then motion.put(width, target) else motion.go(width, target, 'panel', 0.1) end
-		width.for_w = A.w
-	end
-	local pw = width.x
+	local pw = eased(width, target, M.pill)
+	w1, w2 = eased(left_w, w1, M.left), eased(right_w, w2, M.right)
 
 	row(M.left, left, m, y, w1, h, pad)
 	draw.home()
 	row(M.right, right, A.w - m - w2, y, w2, h, pad)
 	draw.home()
 
-	local x = (A.w - pw) / 2
+	local x, place = (A.w - pw) / 2, nil
+	changes(M.pill, mid)
 	if M.pill:begin(x, y, pw, h, h / 2) then
+		M.pill:ghosts(y + h / 2)
 		A.zone({id = 'glass', wheel = step_volume}, x, y, x + pw, y + h)
 		local bx = x + pad
 		for _, spec in ipairs(mid) do
 			M.pill:button(spec, bx, y + h / 2, h)
+			spec.x = bx + spec.w / 2
 			bx = bx + spec.w
 		end
-		if not island then
+		if f < 1 then place = {bx + 6 * s, x + pw - 16 * s}
+		elseif not island then
 			local cy = y + h / 2
 			draw.text(bx + 6 * s, cy, 4, 13 * s, a, t.ink, 1, true)
 			local x0, x1 = bx + lw + 6 * s, x + pw - rw - 6 * s
@@ -218,17 +267,22 @@ function M.draw()
 	end
 	draw.home()
 
-	if island then
-		local ly = y - gap - lh
-		if M.line:begin(m, ly, full, lh, lh / 2) then
+	if f < 1 then
+		-- From the one place to the other it flies with all that is on it, and its glass melts into that of the pill.
+		local function way(from, to) return from + (to - from) * f end
+		local ly = way(y - gap - lh, y)
+		local lx, tall = way(m, x), way(lh, h)
+		if M.line:begin(lx, ly, A.w - 2 * lx, tall, tall / 2, 1 - f) then
 			a, b = timeline.labels()
-			local cy = ly + lh / 2
+			local cy = ly + tall / 2
+			local first, final = m + 16 * s, m + full - 16 * s
+			if place then first, final = way(first, place[1]), way(final, place[2]) end
 			lw, rw = text.width(a, 13 * s, true), text.width(b, 13 * s, false)
-			draw.text(m + 16 * s, cy, 4, 13 * s, a, t.ink, 1, true)
-			draw.text(m + full - 16 * s, cy, 6, 13 * s, b, t.ink, t.dim)
-			local x0, x1 = m + 30 * s + lw, m + full - 30 * s - rw
+			draw.text(first, cy, 4, 13 * s, a, t.ink, 1, true)
+			draw.text(final, cy, 6, 13 * s, b, t.ink, t.dim)
+			local x0, x1 = first + 14 * s + lw, final - 14 * s - rw
 			timeline.draw(x0, x1 - x0, cy)
-			A.zone(timeline.zone(ly), m, ly, m + full, ly + lh + gap / 2)
+			A.zone(timeline.zone(ly), lx, ly, A.w - lx, ly + tall + gap / 2 * (1 - f))
 		end
 		draw.home()
 	end

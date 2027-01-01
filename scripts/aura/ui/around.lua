@@ -18,11 +18,13 @@ local function wanted()
 	local o = A.opt.glow
 	return (o == 'always' or o == 'fullscreen' and A.p.fullscreen) and A.p.loaded and A.p.has_video
 end
+local share = motion.new(0)
 local function glow(on)
 	if on then
+		local spread = A.opt.glow_spread
 		if not was then was = {mp.get_property('border-background'), mp.get_property_number('background-blur-radius')} end
 		if mp.get_property('border-background') ~= 'blur' then mp.set_property('border-background', 'blur') end
-		if mp.get_property_number('background-blur-radius') ~= A.opt.glow_spread then mp.set_property_number('background-blur-radius', A.opt.glow_spread) end
+		if mp.get_property_number('background-blur-radius') ~= spread then mp.set_property_number('background-blur-radius', spread) end
 	elseif was then
 		mp.set_property('border-background', was[1])
 		mp.set_property_number('background-blur-radius', was[2])
@@ -33,15 +35,15 @@ end
 
 local shade, shade_for
 local function paint()
-	local d, o = A.p.dims, A.opt
+	local d, o, much = A.p.dims, A.look, max(0, min(1, share.x))
 	local l, r, t, b = max(0, d.ml or 0), max(0, d.mr or 0), max(0, d.mt or 0), max(0, d.mb or 0)
-	local key = table.concat({A.w, A.h, l, r, t, b, o.glow_strength, o.glow_warmth, o.glow_edge}, ' ')
+	local key = table.concat({A.w, A.h, l, r, t, b, o.glow_strength, o.glow_warmth, o.glow_edge, much}, ' ')
 	if key == shade_for then return shade end
 	shade_for = key
 	local parts = {}
 	local function area(x0, y0, x1, y1, side)
 		if x1 - x0 < 1 or y1 - y0 < 1 then return end
-		local dark, warm = 1 - o.glow_strength, o.glow_warmth
+		local dark, warm = 1 - o.glow_strength * much, o.glow_warmth * much
 		if warm ~= 0 then parts[#parts + 1] = draw.plain(x0, y0, x1, y1, theme.ass(warm > 0 and {1, 0.55, 0.2} or {0.25, 0.5, 1}), math.abs(warm) * 0.3) end
 		if dark > 0.004 then parts[#parts + 1] = draw.plain(x0, y0, x1, y1, '000000', dark) end
 		-- It gets darker towards the edge of the window.
@@ -121,7 +123,7 @@ end
 local nice = {hevc = 'HEVC', h264 = 'H.264', av1 = 'AV1', vp9 = 'VP9', mpeg2video = 'MPEG-2', vvc = 'VVC'}
 local sound = {['eac3'] = 'E-AC-3', ac3 = 'AC-3', truehd = 'TrueHD', dts = 'DTS', aac = 'AAC', opus = 'Opus', flac = 'FLAC', mp3 = 'MP3', vorbis = 'Vorbis'}
 function M.badges()
-	if not A.opt.badges or not A.p.loaded then return {} end
+	if not A.p.loaded then return {} end
 	local out = {}
 	for _, t in ipairs(A.p.tracks) do
 		if t.selected and t.type == 'video' and not t.albumart then
@@ -208,11 +210,37 @@ mp.register_event('start-file', function() found_for = nil end)
 link.listen(look)
 
 function M.apply()
-	glow(wanted())
+	if not wanted() and not A.p.loaded then motion.put(share, 0) glow(false) end
 	if A.opt.status_line == 'off' then minute:kill() else minute:resume() end
 	if A.opt.accent == 'picture' and not found_for and A.p.loaded then mp.add_timeout(0, look) end
 end
 
-function M.draw() if was and A.p.loaded then draw.verbatim(paint()) end end
+-- The light comes up and goes out. mpv makes its blur anew for each radius, and that takes a moment: so another radius
+-- is set once, while it is dark.
+local ready, asked = 0, false
+local function light()
+	asked = false
+	if not (wanted() and A.p.loaded) then return end
+	glow(true)
+	ready = math.huge
+	mp.add_timeout(0.03, function()
+		-- The answer comes when the picture with the new blur is done.
+		mp.get_property_native('vo-passes')
+		ready = 0
+		A.request()
+	end)
+end
+function M.draw()
+	local want = wanted() and A.p.loaded
+	local right = was and mp.get_property_number('background-blur-radius') == A.opt.glow_spread
+	local to = want and right and mp.get_time() >= ready and 1 or 0
+	if share.to ~= to then motion.go(share, to, to == 1 and 'follow' or 'retreat', 0.004) end
+	if want and not right and not asked and share.x < 0.02 then
+		asked = true
+		mp.add_timeout(0.02, light)
+	end
+	if not want and was and share.x <= 0.004 then glow(false) end
+	if want or was then draw.verbatim(paint()) end
+end
 
 return M

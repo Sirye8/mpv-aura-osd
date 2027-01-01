@@ -54,7 +54,8 @@ end
 function M:push(down) motion.go(self.press, down and 0.955 or 1, 'press', 0.0005) end
 
 -- Sets the place at rest, draws the glass and leaves the transform on for what lies on it.
-function M:begin(x, y, w, h, r)
+-- `clear` is how much of the glass is there, for one piece that goes into another.
+function M:begin(x, y, w, h, r, clear)
 	self.x, self.y, self.w, self.h = x, y, w, h
 	local v = self.show.x
 	if v <= 0.003 then return false end
@@ -75,7 +76,7 @@ function M:begin(x, y, w, h, r)
 	elseif self.edge == 'top' then dy = dy - (1 - v) * (y + h + room)
 	else dx = dx + (1 - v) * (A.w - x + room) end
 	draw.place(x + w / 2, y + h / 2, k, dx, dy, seen)
-	glass.pane(x, y, w, h, r, seen)
+	glass.pane(x, y, w, h, r, seen * (clear or 1))
 	return true
 end
 
@@ -100,20 +101,58 @@ function M:magnify(id, cx, cy)
 	return b
 end
 
+function M:born(id)
+	local b = state(self, id)
+	b.came = motion.new(0)
+	motion.go(b.came, 1, 'near', 0.004)
+end
+-- The others took another place, and this one goes to its new one from where it was.
+function M:keep(id, x) state(self, id).kept = x end
+function M:bury(spec)
+	self.dead = self.dead or {}
+	if #self.dead > 12 then self.dead = {} end
+	local m = motion.new(1)
+	motion.go(m, 0, 'retreat', 0.01)
+	self.dead[#self.dead + 1] = {spec = spec, m = m}
+end
+function M:ghosts(cy)
+	local s, t = A.s, A.theme
+	for i = #(self.dead or {}), 1, -1 do
+		local d, v = self.dead[i].spec, self.dead[i].m.x
+		if v <= 0.01 then table.remove(self.dead, i)
+		elseif d.icon then draw.icon(d.icon, d.x, cy, 20 * s * (0.6 + 0.4 * v), t.ink, 0.86 * v)
+		else draw.text(d.x, cy, 5, 13.5 * s * (0.6 + 0.4 * v), d.label, t.ink, 0.86 * v, true) end
+	end
+end
+
 -- spec: id, icon or label, w, active, tip, action, wheel, solid
 function M:button(spec, x, cy, h)
 	local s = A.s
 	local w = spec.w
+	local b = state(self, spec.id)
+	if b.kept then
+		b.slide = motion.new(b.kept - x - w / 2)
+		motion.go(b.slide, 0, 'panel', 0.1)
+		b.kept = nil
+	end
+	if b.slide then
+		if b.slide.x == 0 and b.slide.to == 0 and b.slide.v == 0 then b.slide = nil else x = x + b.slide.x end
+	end
 	local cx = x + w / 2
-	local b = self:magnify(spec.id, cx, cy)
+	self:magnify(spec.id, cx, cy)
 	local over = A.over and A.over.button == b
 	if b.glow.to ~= (over and 1 or 0) then motion.go(b.glow, over and 1 or 0, 'fade') end
 	local t = A.theme
 	local size = (1 + pull(3) * b.grow.x) * (1 - 0.16 * b.press.x)
+	local came = 1
+	if b.came then
+		size, came = size * max(0, b.came.x), max(0, min(1, b.came.x))
+		if b.came.to == b.came.x then b.came = nil end
+	end
 	local bw, bh = (w - 4 * s) / 2, (h - 8 * s) / 2
 	local r = min(bw, bh)
 	if spec.solid then
-		local rr = bh * (1 + pull(3) / 2 * b.grow.x) * (1 - 0.1 * b.press.x)
+		local rr = bh * came * (1 + pull(3) / 2 * b.grow.x) * (1 - 0.1 * b.press.x)
 		draw.circle(cx, cy, rr, t.ink, 1)
 		draw.icon(spec.icon, cx, cy, 19 * s * size, t.on_ink, 1)
 	else
@@ -126,6 +165,7 @@ function M:button(spec, x, cy, h)
 			draw.clip()
 		end
 		local color, alpha = spec.active and t.accent or t.ink, spec.off and 0.35 or (0.86 + 0.14 * b.glow.x)
+		alpha = alpha * came
 		if spec.icon then draw.icon(spec.icon, cx, cy - (over and 0.5 * s or 0), 20 * s * size, color, alpha)
 		else draw.text(cx, cy, 5, 13.5 * s * size, spec.label, color, alpha, true) end
 	end

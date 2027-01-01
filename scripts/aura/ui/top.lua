@@ -4,7 +4,9 @@ local draw = require('lib/draw')
 local text = require('lib/text')
 local piece = require('ui/piece')
 local M = {title = piece.new('top'), buttons = piece.new('top')}
-local min = math.min
+local motion = require('lib/motion')
+local min, max = math.min, math.max
+local badged = motion.new(0)
 
 function M.wanted()
 	local o = A.opt.top_bar
@@ -38,21 +40,25 @@ function M.draw()
 	local size = 14 * s
 	local count = A.p.playlist_count > 1 and string.format('%d / %d', (A.p.playlist_pos or 0) + 1, A.p.playlist_count) or ''
 	local cw = count ~= '' and text.width(count, 12.5 * s) + 12 * s or 0
-	local badges, bw2 = require('ui/around').badges(), 0
+	local to = A.opt.badges and 1 or 0
+	if badged.to ~= to then motion.go(badged, to, 'near', 0.004) end
+	local seen = max(0, badged.x)
+	local badges, bw2 = seen > 0.01 and require('ui/around').badges() or {}, 0
 	for _, b in ipairs(badges) do bw2 = bw2 + text.width(b, 11 * s, true) + 16 * s end
-	if bw2 > 0 then cw = cw + bw2 + 8 * s end
+	if bw2 > 0 then cw = cw + (bw2 + 8 * s) * seen end
 	local room = x - m - 8 * s - 36 * s - cw
 	if room < 60 * s then return end
 	local title = text.fit(A.p.title or 'mpv', size, true, room)
 	local tw = min(room, text.width(title, size, true)) + cw + 36 * s
 	if M.title:begin(m, m, tw, h, h / 2) then
 		draw.text(m + 18 * s, m + h / 2, 4, size, title, t.ink, 1, true)
-		local bx = m + tw - 18 * s - bw2 - (count ~= '' and text.width(count, 12.5 * s) + 8 * s or 0)
+		local bx = m + tw - 18 * s - bw2 * seen - (count ~= '' and text.width(count, 12.5 * s) + 8 * s or 0)
 		for _, b in ipairs(badges) do
 			local w1 = text.width(b, 11 * s, true) + 11 * s
-			draw.box(bx, m + h / 2 - 9 * s, bx + w1, m + h / 2 + 9 * s, 6 * s, t.wash, t.glow + 0.04)
-			draw.text(bx + w1 / 2, m + h / 2, 5, 11 * s, b, t.ink, 0.9, true)
-			bx = bx + w1 + 5 * s
+			local k = 0.5 + 0.5 * min(1, seen)
+			draw.box(bx, m + h / 2 - 9 * s * k, bx + w1 * k, m + h / 2 + 9 * s * k, 6 * s * k, t.wash, (t.glow + 0.04) * min(1, seen))
+			draw.text(bx + w1 * k / 2, m + h / 2, 5, 11 * s * k, b, t.ink, 0.9 * min(1, seen), true)
+			bx = bx + (w1 + 5 * s) * seen
 		end
 		if count ~= '' then draw.text(m + tw - 18 * s, m + h / 2, 6, 12.5 * s, count, t.ink, t.faint) end
 	end
