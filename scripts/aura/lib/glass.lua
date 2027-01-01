@@ -10,24 +10,16 @@ local panes, count = {}, 0
 local path = mp.get_script_directory() .. '/shaders/aura-glass.glsl'
 local format, max, min = string.format, math.max, math.min
 local video = {0, 0, 0, 0}
-local theirs = {} -- shader options that are not ours
 local palette, scale
 local used = false
 
-for i, v in pairs(mp.get_property_native('glsl-shader-opts') or {}) do
-	if not tostring(i):find('^aura_') then theirs[#theirs + 1] = i .. '=' .. v end
-end
-
--- The profiles of people replace the list of shaders, so ours is put back whenever it is gone.
+-- The profiles of people replace the list of shaders, so ours is put back whenever it is gone. Other scripts
+-- have shaders in it too, so only ours is touched, and the list is read again: what we are told can be old.
 local function ensure(_, list)
 	if not M.live then return end
-	local all = {}
-	for _, s in ipairs(list or mp.get_property_native('glsl-shaders') or {}) do
-		if s == path then return end
-		if s ~= '' then all[#all + 1] = s end
-	end
-	all[#all + 1] = path
-	mp.set_property_native('glsl-shaders', all)
+	for _, s in ipairs(list or {}) do if s == path then return end end
+	for _, s in ipairs(mp.get_property_native('glsl-shaders') or {}) do if s == path then return end end
+	mp.commandv('change-list', 'glsl-shaders', 'append', path)
 end
 mp.observe_property('glsl-shaders', 'native', ensure)
 
@@ -88,7 +80,7 @@ end
 -- The options for the shader, or nil where there is none.
 function M.finish()
 	-- The shader stays in the list, so it has to be told to rest.
-	if not M.live then return used and (#theirs > 0 and table.concat(theirs, ',') .. ',' or '') .. 'aura_n=0' or nil end
+	if not M.live then return used and 'aura_n=0' or nil end
 	used = true
 	for i = #panes, count + 1, -1 do panes[i] = nil end
 	local t, b = palette.tint[1], palette.tint[2]
@@ -97,7 +89,7 @@ function M.finish()
 		s = format('%s,aura_k=%.3f,aura_sat=%.2f,aura_shadow=%.2f,aura_rim0=%.3f,aura_rim1=%.3f,aura_fit=%.3f,aura_tr=%.4f,aura_tg=%.4f,aura_tb=%.4f,aura_ta=%.3f,aura_br=%.4f,aura_bg=%.4f,aura_bb=%.4f,aura_ba=%.3f,%s',
 			s, scale, palette.sat, M.shadow * palette.shadow, palette.rim[1], palette.rim[2], palette.fit, t[1], t[2], t[3], palette.body[1], b[1], b[2], b[3], palette.body[2], table.concat(panes, ','))
 	end
-	return #theirs > 0 and table.concat(theirs, ',') .. ',' .. s or s
+	return s
 end
 
 return M
