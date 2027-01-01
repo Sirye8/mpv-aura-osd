@@ -83,7 +83,7 @@ function M.zone(top)
 		end,
 		drag = function(x, y)
 			local d = M.drag
-			if not d then return end
+			if not d or not A.p.duration then return end
 			-- Further up, the same way across moves less: for finding one moment in a long film.
 			local up = max(0, top - y - 30 * A.s)
 			if up > 0 then

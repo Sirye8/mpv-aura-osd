@@ -101,7 +101,7 @@ local function release()
 	end
 end
 local function moved(_, m)
-	if not down or not m or down.what == 'hold' then return end
+	if not down or not m or down.what == 'hold' or down.what == 'seek' and not A.p.duration then return end
 	local dx, dy = m.x - down.x, m.y - down.y
 	local o = A.opt
 	if not down.what then
@@ -167,7 +167,10 @@ function M.apply()
 		{'ctrl+wheel_up', function() zoom_to(mp.get_property_number('video-zoom', 0) + 0.15, A.mouse.x, A.mouse.y) end},
 		{'ctrl+wheel_down', function() zoom_to(mp.get_property_number('video-zoom', 0) - 0.15, A.mouse.x, A.mouse.y) end},
 		{'mbtn_mid', function()
-			if pan and not pan.moved then zoom_to(0) end
+			if pan and not pan.moved then
+				set('video-zoom', 0) set('video-pan-x', 0) set('video-pan-y', 0)
+				say('zoom', 1, 'zoom', 'Zoom', '100%')
+			end
 			pan = nil
 		end, function() pan = {x = A.mouse.x, y = A.mouse.y, px = mp.get_property_number('video-pan-x', 0), py = mp.get_property_number('video-pan-y', 0)} end},
 	}, pan_to)
