@@ -39,7 +39,7 @@ I like how much uosc can do and how [Smooth](https://github.com/fursonek/smooth)
 - **Menus that grow out of what you clicked.** Tracks, chapters, playlist, profiles, picture, files and links, all in one panel. Start typing to search.
 - **Settings in the player.** Colors, glass, size, motion and which buttons go where. You see each change right away, and it is saved to `aura.conf`.
 - **Made for streams too.** Switch the quality of a video, reload it, or catch up with a live stream.
-- **Subtitles from OpenSubtitles.com.** Search by file or by name without leaving the player. You get 5 downloads a day, or more when you sign in with a free account.
+- **Subtitles from OpenSubtitles.com.** Search by file or by name without leaving the player. It works right away, and signing in with a free account gives you more downloads a day.
 - **Works with scripts made for uosc.** Their menus and buttons open in mpv-aura-osd, and so do your `uosc/...` keys.
 - **Light when idle.** Hidden, it stays under 2% of one CPU core on my laptop, and the shader doesn't run at all.
 

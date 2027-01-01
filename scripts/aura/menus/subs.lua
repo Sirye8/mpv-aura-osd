@@ -5,6 +5,7 @@ local A = require('lib/app')
 local files = require('lib/files')
 local store = require('lib/store')
 local config = require('lib/config')
+local vault = require('lib/vault')
 local menu = require('ui/menu')
 local M = {}
 -- The key of mpv-aura-osd. The workflow for releases writes the file, so it is not in the repository.
@@ -15,13 +16,15 @@ local SITE = 'https://www.opensubtitles.com/en'
 
 local function key() return A.opt.opensubtitles_key ~= '' and A.opt.opensubtitles_key or KEY end
 
--- Who is signed in. The site gives a pass for a day, and only that is kept, never the password.
+-- Who is signed in. The site gives a pass for a day. The password is only kept for those who want to stay signed in.
 local function account()
 	local a = store.open('account').data
 	return a.pass and (a.ends or 0) > os.time() and a or nil
 end
 local function forget() local s = store.open('account') s:set('pass', nil) s:flush() end
-function M.who() local a = account() return a and a.name end
+-- With a password that is kept, a new pass is fetched when it is needed.
+local function person() return account() or vault.has() and store.open('account'):get('name') and store.open('account').data or nil end
+function M.who() local a = person() return a and a.name end
 local function base() local a = account() return 'https://' .. (a and a.host == VIP and VIP or HOST) .. '/api/v1' end
 
 local function escape(s) return (s:lower():gsub('[^%w%-%._~]', function(c) return string.format('%%%02X', c:byte()) end)) end
@@ -141,17 +144,6 @@ end
 
 local function say(...) require('menus/init').say(...) end
 
-function M.download(id, language, done)
-	api('/download', {file_id = id}, function(json, why, code)
-		if not json or type(json.link) ~= 'string' or not json.link:find('^https://') then return done(nil, why or json and json.message or 'No link came back', nil, code == 406) end
-		local to = save_to(json.file_name, language)
-		fetch({'--output', to, json.link}, function(_, bad)
-			if bad then os.remove(to) return done(nil, bad) end
-			done(to, nil, json.remaining)
-		end)
-	end)
-end
-
 --[[ Signing in ]]
 
 -- How it went, on the page while that is open, as messages are out of sight behind a menu.
@@ -161,26 +153,73 @@ local function tell(icon, s, more)
 	news = s
 	menu.refresh()
 end
-local function sign_in(name, password)
-	tell('globe', 'Signing in...')
+-- Calls done(nil) once signed in, done(why, whether it was refused) otherwise.
+local function login(name, password, done)
 	api('/login', {username = name, password = password}, function(json, why, code)
 		if not json or type(json.token) ~= 'string' or json.token:find('[%c%s]') then
-			return tell('warning', code == 401 and 'The name or the password is wrong' or why or 'Signing in did not work')
+			return done(code == 401 and 'The name or the password is wrong' or why or 'Signing in did not work', code == 401)
 		end
 		local s, user = store.open('account'), type(json.user) == 'table' and json.user or {}
 		for k, v in pairs({name = name, pass = json.token, host = json.base_url == VIP and VIP or HOST, ends = os.time() + 23 * 3600, daily = tonumber(user.allowed_downloads) or 0}) do s:set(k, v) end
 		s:flush()
-		news = nil
-		require('ui/cards').hide('subs-more')
-		if menu.on then return menu.refresh() end
-		say('check', 'Signed in', s:get('daily') > 0 and s:get('daily') .. ' downloads a day' or nil)
+		done()
 	end, true)
 end
+local function sign_in(name, password)
+	tell('globe', 'Signing in...')
+	login(name, password, function(why)
+		if why then return tell('warning', why) end
+		news = nil
+		require('ui/cards').hide('subs-more')
+		local function signed()
+			if menu.on then return menu.refresh() end
+			local daily = store.open('account'):get('daily')
+			say('check', 'Signed in', daily > 0 and daily .. ' downloads a day' or nil)
+		end
+		if not A.opt.stay_signed_in then vault.drop() return signed() end
+		vault.keep(password, function(ok)
+			if not ok then news = 'The password could not be saved' end
+			signed()
+		end)
+	end)
+end
+-- Signs in again with the password that was kept, and goes on either way. A password that is refused is forgotten, as
+-- the site doesn't want it again and again.
+local function renew(go)
+	local name = store.open('account'):get('name')
+	if account() or not name or not vault.has() then return go() end
+	vault.read(function(password)
+		if not password then vault.drop() return go() end
+		login(name, password, function(_, refused)
+			if refused then vault.drop() end
+			go()
+		end)
+	end)
+end
+
+local function get_file(id, language, done, again)
+	local was = account()
+	api('/download', {file_id = id}, function(json, why, code)
+		-- The site can end a pass before its day is over.
+		if code == 401 and was and not again and vault.has() then return renew(function() get_file(id, language, done, true) end) end
+		if not json or type(json.link) ~= 'string' or not json.link:find('^https://') then return done(nil, why or json and json.message or 'No link came back', nil, code == 406) end
+		local to = save_to(json.file_name, language)
+		fetch({'--output', to, json.link}, function(_, bad)
+			if bad then os.remove(to) return done(nil, bad) end
+			done(to, nil, json.remaining)
+		end)
+	end)
+end
+
+function M.download(id, language, done) renew(function() get_file(id, language, done) end) end
+
+local function ask_password(name)
+	require('menus/init').ask_text('Password', '', function(t) sign_in(name, t) end, {button = 'Sign in', secret = true, field_icon = 'person',
+		help = A.opt.stay_signed_in and 'Goes only to OpenSubtitles.com and is kept on this computer' or 'Goes only to OpenSubtitles.com and is not kept'})
+end
 local function ask_name()
-	local ask, name = require('menus/init').ask_text, store.open('account'):get('name') or ''
-	ask('User name on OpenSubtitles.com', name, function(t) name = t end, {button = 'Next', field_icon = 'person', icon = 'chevron_right', after = function()
-		ask('Password', '', function(t) sign_in(name, t) end, {button = 'Sign in', secret = true, field_icon = 'person', help = 'Goes only to OpenSubtitles.com and is not kept'})
-	end})
+	local name = store.open('account'):get('name') or ''
+	require('menus/init').ask_text('User name on OpenSubtitles.com', name, function(t) name = t end, {button = 'Next', field_icon = 'person', icon = 'chevron_right', after = function() ask_password(name) end})
 end
 
 local function credit(data)
@@ -194,23 +233,34 @@ local function choices()
 		require('menus/init').ask_text('Languages, like en,ar', A.opt.subtitle_languages ~= '' and A.opt.subtitle_languages or M.languages(), function(t) config.set('subtitle_languages', t) end)
 	end}
 end
+local function stay()
+	return {title = 'Stay signed in', icon = 'pin', kind = 'toggle', help = files.windows and 'Keeps your password on this computer, encrypted by Windows' or 'Keeps your password in a file that only you can open',
+		get = function() return A.opt.stay_signed_in end, set = function(v)
+			config.set('stay_signed_in', v)
+			if not v then vault.drop() menu.refresh()
+			elseif account() and not vault.has() then ask_password(account().name) end
+		end}
+end
 function M.setup()
 	news = nil
 	return credit({title = 'OpenSubtitles', width = 420, search = false, build = function()
-		local a = account()
+		local a = person()
 		if a then return {
-			{title = 'Signed in as ' .. a.name .. (a.daily > 0 and ', ' .. a.daily .. ' downloads a day' or ''), heading = true},
-			{title = 'Sign out', icon = 'close', keep_open = true, separator = true, run = function()
-				api('/logout', nil, function() end, false, 'DELETE')
+			{title = news or 'Signed in as ' .. a.name .. ((a.daily or 0) > 0 and ', ' .. a.daily .. ' downloads a day' or ''), heading = true},
+			{title = 'Sign out', icon = 'close', keep_open = true, run = function()
+				if account() then api('/logout', nil, function() end, false, 'DELETE') end
 				forget()
+				vault.drop()
 				news = nil
 				menu.refresh()
 			end},
+			stay(),
 			choices(),
 		} end
 		return {
-			{title = news or '5 downloads a day, more with a free account', heading = true},
-			{title = 'Sign in', icon = 'person', keep_open = true, help = 'Lasts a day. After that you have the 5 again until you sign in', run = ask_name},
+			{title = news or 'A few downloads a day, more with a free account', heading = true},
+			{title = 'Sign in', icon = 'person', keep_open = true, help = 'For more downloads a day', run = ask_name},
+			stay(),
 			{title = 'Make an account in the browser', icon = 'open_new', separator = true, run = function() files.browse(SITE .. '/users/sign_up') end},
 			choices(),
 		}
@@ -277,7 +327,7 @@ function M.menu()
 				shown[#shown + 1] = {title = 'More', icon = 'chevron_down', keep_open = true, run = function() get(query, number + 1) end}
 			end
 			shown[#shown].separator = true
-			shown[#shown + 1] = {title = 'Account and languages', icon = 'person', hint = M.who() or '5 a day', open = M.setup}
+			shown[#shown + 1] = {title = 'Account and languages', icon = 'person', hint = M.who() or 'Not signed in', open = M.setup}
 			menu.fill(data, shown, number > 1)
 		end)
 	end

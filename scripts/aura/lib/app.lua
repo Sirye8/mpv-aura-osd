@@ -38,7 +38,7 @@ local A = {
 		-- New versions
 		update_check = 'ask', update_install = false,
 		-- Streaming and subtitles
-		qualities = '4320,2160,1440,1080,720,480,360,240,144', subtitle_languages = '', opensubtitles_key = '',
+		qualities = '4320,2160,1440,1080,720,480,360,240,144', subtitle_languages = '', opensubtitles_key = '', stay_signed_in = false,
 	},
 	p = {pause = false, volume = 100, volume_max = 130, mute = false, speed = 1, chapters = {}, dims = {}, tracks = {}, playlist_count = 0},
 	w = 0, h = 0, s = 1,
