@@ -12,12 +12,13 @@ local function tidy(s) return (s:gsub('%b[]', ' '):gsub('%b()', ' '):gsub('[._]'
 
 -- Reads a name such as "[Group] Title S2 - 05v2 [1080p].mkv" or "Title.S01E02.1080p.mkv".
 function M.read(name)
-	local plain = name:gsub('%.%w%w%w?%w?$', '')
+	-- The size of the picture would pass for a year.
+	local plain = name:gsub('%.%w%w%w?%w?$', ''):gsub('%d%d%d+[xX]%d%d%d+', ' ')
 	local anime = plain:find('^%s*%[') ~= nil
 	local flat = plain:gsub('[._]', ' ')
 	local r = {anime = anime}
 	local head, s, e = flat:match('^(.-)[%s%-%[%(]*[Ss](%d%d?)%s*[Ee](%d%d?%d?)')
-	if not head then head, s, e = flat:match('^(.-)[%s%-]+(%d%d?)x(%d%d%d?)[^%d]') end
+	if not head then head, s, e = (flat .. ' '):match('^(.-)[%s%-]+(%d%d?)x(%d%d%d?)[^%d]') end
 	if head then r.title, r.season, r.episode = tidy(head), tonumber(s), tonumber(e) return r.title ~= '' and r or nil end
 	local t = tidy(plain)
 	head, e = t:match('^(.-)%s+%-%s+[Ee]?[Pp]?%s*(%d%d?%d?%d?)v?%d?%f[%s%z]')
