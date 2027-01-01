@@ -21,11 +21,11 @@ function A.act(name) do_or(name, menus().act[name]) end
 --[[ Keys ]]
 
 for _, name in ipairs({'menu', 'subtitles', 'audio', 'video', 'playlist', 'chapters', 'editions', 'audio-device', 'stream-quality', 'stream', 'open-file', 'open-link', 'items', 'keybinds', 'profiles',
-	'picture', 'settings', 'download-subtitles', 'load-subtitles', 'load-audio', 'load-video', 'open-folder', 'history'}) do
+	'picture', 'settings', 'download-subtitles', 'load-subtitles', 'load-audio', 'load-video', 'open-folder', 'history', 'bookmarks', 'dialogue', 'speed', 'sleep'}) do
 	mp.add_key_binding(nil, name, function() A.menu(name) end)
 end
 for _, name in ipairs({'next', 'prev', 'first', 'last', 'next-file', 'prev-file', 'first-file', 'last-file', 'shuffle', 'delete-file-next', 'delete-file-prev', 'delete-file-quit',
-	'show-in-directory', 'open-config-directory', 'copy-to-clipboard', 'paste', 'paste-to-open', 'paste-to-playlist', 'screenshot', 'reload', 'live', 'close-file', 'close-file-now'}) do
+	'show-in-directory', 'open-config-directory', 'copy-to-clipboard', 'paste', 'paste-to-open', 'paste-to-playlist', 'screenshot', 'reload', 'live', 'close-file', 'close-file-now', 'bookmark', 'crop', 'ab-loop', 'pause-after-line'}) do
 	mp.add_key_binding(nil, name, function() A.act(name) end)
 end
 -- For keys made for uosc: Rich Presence has already had its say then.

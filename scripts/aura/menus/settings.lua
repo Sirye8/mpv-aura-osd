@@ -83,6 +83,8 @@ local names = {
 	{'previous', 'Previous file', 'previous'}, {'play-pause', 'Play and pause', 'play'}, {'next', 'Next file', 'next'}, {'speed', 'Speed', 'speed'}, {'quality', 'Stream quality', 'quality'},
 	{'loop-playlist', 'Loop playlist', 'loop_playlist'}, {'loop-file', 'Loop file', 'loop_file'}, {'shuffle', 'Shuffle', 'shuffle'}, {'playlist', 'Playlist', 'playlist'},
 	{'open-file', 'Open a file', 'open'}, {'search', 'Keys and commands', 'search'}, {'settings', 'Settings', 'settings'}, {'fullscreen', 'Fullscreen', 'fullscreen'},
+	{'bookmark', 'Add a bookmark', 'chapters'}, {'dialogue', 'Dialogue', 'chat'}, {'sleep', 'Sleep timer', 'moon'}, {'crop', 'Black bars', 'crop'}, {'ab-loop', 'Repeat a part', 'loop_ab'},
+	{'previous-frame', 'One frame back', 'frame_previous'}, {'next-frame', 'One frame forward', 'frame_next'},
 }
 local function buttons(k, title)
 	return function()
@@ -113,6 +115,7 @@ page('Layout', 'layout', function()
 	return {
 		choice('Timeline', 'timeline', 'A panel of its own, or inside the middle pill', {{'island', 'Own panel'}, {'pill', 'In the pill'}}),
 		choice('Right end of it', 'duration', nil, {{'remaining', 'Time left'}, {'total', 'Length'}, {'finish', 'When it ends'}}),
+		toggle('Most replayed', 'most_replayed', 'A curve above the timeline of YouTube videos'),
 		{title = 'Buttons on the left', key = 'left', open = buttons('left', 'Left')},
 		{title = 'Buttons in the middle', key = 'pill', open = buttons('pill', 'Middle')},
 		{title = 'Buttons on the right', key = 'right', open = buttons('right', 'Right')},
@@ -122,6 +125,7 @@ page('Layout', 'layout', function()
 	}
 end, function()
 	return {
+		choice('Clock', 'clock', nil, {{'24', '24 hours'}, {'12', '12 hours'}}),
 		slider('Height of the progress line', 'progress_size', nil, 1, 8, 1, px),
 		slider('Opens this close', 'proximity_in', 'How near the pointer has to be', 20, 300, 5, px),
 		slider('Stays this close', 'proximity_out', nil, 20, 400, 5, px),
@@ -132,18 +136,20 @@ end)
 
 local function how(title, k, help) return choice(title, k, help, {{'button', 'Button'}, {'auto', 'By itself'}, {'off', 'Off'}}) end
 local function ask(title, k, help) return choice(title, k, help, {{'ask', 'Ask me'}, {'yes', 'Yes'}, {'no', 'No'}}) end
-page('Skipping', 'next', function()
+page('Watching', 'next', function()
 	return {
 		how('Openings', 'skip_openings', 'Also from the names of chapters, without the web'),
 		how('Endings', 'skip_endings'),
 		how('Recaps', 'skip_recaps'),
 		how('Previews', 'skip_previews'),
 		how('Sponsors', 'skip_sponsors', 'In YouTube videos, from SponsorBlock'),
+		toggle('Cut off black bars', 'auto_crop', 'Looks for them in each film'),
 	}
 end, function()
 	return {
 		slider('Button stays for', 'skip_button_time', nil, 3, 30, 1, seconds),
 		choice('Key for the button', 'skip_key', 'Only while the button is there. Yours in input.conf win', {{'ENTER', 'Enter'}, {'TAB', 'Tab'}, {'s', 'S'}, {'', 'None'}}),
+		choice('After the sleep timer', 'sleep_action', nil, {{'pause', 'Pause'}, {'close', 'Close the file'}, {'quit', 'Quit'}}),
 	}
 end)
 page('Web', 'globe', function()

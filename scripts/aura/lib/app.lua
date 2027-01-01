@@ -21,7 +21,7 @@ local A = {
 		start_screen = 'full', start_background = 'film', return_to_start = false, history = true,
 		-- Skipping and looking things up
 		skip_openings = 'button', skip_endings = 'button', skip_recaps = 'button', skip_previews = 'button', skip_sponsors = 'button', skip_button_time = 8, skip_key = 'ENTER',
-		web_skips = 'ask', web_sponsors = 'ask', web_lyrics = 'ask',
+		web_skips = 'ask', web_sponsors = 'ask', web_lyrics = 'ask', most_replayed = true, auto_crop = false, sleep_action = 'pause',
 		-- Streaming and subtitles
 		qualities = '4320,2160,1440,1080,720,480,360,240,144', subtitle_languages = '', opensubtitles_key = '',
 	},

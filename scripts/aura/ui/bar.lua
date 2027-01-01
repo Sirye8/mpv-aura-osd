@@ -59,8 +59,9 @@ local make = {
 		return {icon = A.p.pause and 'play' or 'pause', tip = A.p.pause and 'Play' or 'Pause', solid = true, width = 46, keep = 10, action = function() A.run('cycle', 'pause') end, wheel = step_volume}
 	end,
 	['speed'] = function()
-		return {label = speed_label(A.p.speed), tip = 'Speed: scroll to change, click to reset', active = math.abs(A.p.speed - 1) > 0.001, width = 50, keep = 6,
-			action = function() A.run('no-osd', 'set', 'speed', 1) end,
+		local changed = math.abs(A.p.speed - 1) > 0.001
+		return {label = speed_label(A.p.speed), tip = changed and 'Speed: click for normal' or 'Speed: scroll to change', active = changed, width = 50, keep = 6,
+			action = function(from) if changed then A.run('no-osd', 'set', 'speed', 1) else A.menu('speed', from) end end,
 			wheel = function(way) A.run('no-osd', 'add', 'speed', way * A.opt.speed_step) end}
 	end,
 	['loop-playlist'] = function()
@@ -68,6 +69,18 @@ local make = {
 	end,
 	['loop-file'] = function()
 		return {icon = 'loop_file', tip = 'Loop file', active = A.p.loop_file, keep = 2, action = function() A.run('no-osd', 'cycle-values', 'loop-file', 'inf', 'no') end}
+	end,
+	['ab-loop'] = function()
+		return {icon = 'loop_ab', tip = not A.p.loop_a and 'Repeat a part: start here' or not A.p.loop_b and 'Repeat a part: end here' or 'Stop repeating', active = A.p.loop_a ~= nil, keep = 2, action = function() A.act('ab-loop') end}
+	end,
+	['previous-frame'] = function() return A.p.pause and A.p.has_video and {icon = 'frame_previous', tip = 'One frame back', keep = 3, action = function() A.run('frame-back-step') end} or nil end,
+	['next-frame'] = function() return A.p.pause and A.p.has_video and {icon = 'frame_next', tip = 'One frame forward', keep = 3, action = function() A.run('frame-step') end} or nil end,
+	['bookmark'] = function() return {icon = 'chapters', tip = 'Add a bookmark', keep = 3, action = function() A.act('bookmark') end} end,
+	['dialogue'] = function() return tracks('sub') > 0 and {icon = 'chat', tip = 'Dialogue', keep = 3, action = open('dialogue')} or nil end,
+	['crop'] = function() return A.p.has_video and {icon = 'crop', tip = 'Cut off black bars', keep = 2, action = function() A.act('crop') end} or nil end,
+	['sleep'] = function()
+		local left = require('lib/watch').sleep_left()
+		return {icon = 'moon', tip = left and 'Sleep timer: ' .. left or 'Sleep timer', active = left ~= nil, keep = 2, action = open('sleep')}
 	end,
 	['shuffle'] = function() return {icon = 'shuffle', tip = 'Shuffle', active = A.shuffle, keep = 1, action = function() A.act('shuffle') end} end,
 	['playlist'] = function()

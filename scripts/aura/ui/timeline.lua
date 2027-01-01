@@ -6,12 +6,12 @@ local draw = require('lib/draw')
 local text = require('lib/text')
 local theme = require('lib/theme')
 local skips = require('lib/skips')
+local watch = require('lib/watch')
 local tip = require('ui/tip')
 local M = {thick = motion.new(0), over = false, drag = nil}
 local max, min, abs, floor = math.max, math.min, math.abs, math.floor
 local x0, x1 = 0, 1 -- in window pixels, after the last draw
 local ranges, ranges_for, ranges_opt = {}, nil, nil
-local heat, heat_for
 
 local group = {opening = 'openings', ending = 'endings', intro = 'intros', recap = 'recaps', preview = 'previews', sponsor = 'sponsors'}
 
@@ -60,7 +60,9 @@ function M.hover(x, y, top)
 	if not A.p.duration then return end
 	local t = M.drag and M.drag.at or time_at(x)
 	local px = M.drag and x0 + (x1 - x0) * t / A.p.duration or max(x0, min(x1, x))
-	tip.time(t, text.time(t), chapter_at(t), px, top)
+	local label = chapter_at(t)
+	for _, m in ipairs(watch.marks) do if abs(m.t - t) < A.p.duration * 5 * A.s / max(1, x1 - x0) then label = m.name or 'Bookmark' end end
+	tip.time(t, text.time(t), label, px, top)
 end
 
 function M.zone(top)
@@ -109,6 +111,13 @@ function M.draw(x, w, cy)
 		return
 	end
 	find_ranges()
+	-- What people replay most, as hills on the line.
+	if watch.heat and A.opt.most_replayed then
+		local h = (7 + 5 * th) * s
+		local points = {}
+		for i, p in ipairs(watch.heat) do points[i] = {x + w * p[1] / d, cy - half - 1.5 * s - h * p[2]} end
+		draw.hills(x, x + w, cy - half - 1.5 * s, points, t.ink, 0.2 + 0.12 * th)
+	end
 	local pos = max(0, min(d, M.position()))
 	local px = x + w * pos / d
 	local mx = M.over and not M.drag and max(x, min(x + w, x + w * time_at(A.mouse.x) / d)) or nil
@@ -144,6 +153,10 @@ function M.draw(x, w, cy)
 				if px > ga then draw.box(ga, y0, min(gb, px), y1, gr, g[3], 1) end
 			end
 		end
+	end
+	for _, m in ipairs(watch.marks) do
+		local bx = x + w * m.t / d
+		draw.circle(bx, cy - half - 4.5 * s, 2.4 * s, t.ink, 0.95)
 	end
 	for _, l in ipairs({A.p.loop_a or false, A.p.loop_b or false}) do
 		if l then draw.box(x + w * l / d - s, cy - 8 * s, x + w * l / d + s, cy + 8 * s, s, t.warn, 1) end

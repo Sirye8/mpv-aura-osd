@@ -19,6 +19,7 @@ local cards = require('ui/cards')
 local link = require('lib/link')
 local skips = require('lib/skips')
 local start = require('ui/start')
+require('lib/watch')
 local api = require('api')
 local utils = require('mp.utils')
 local p, opt = A.p, A.opt

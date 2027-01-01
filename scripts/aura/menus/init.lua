@@ -441,6 +441,17 @@ act['close-file-now'] = function()
 	mp.command('stop')
 end
 act['close-file'] = function() if A.p.loaded then A.leave('script-binding ' .. A.name .. '/close-file-now', act['close-file-now']) end end
+function act.bookmark() require('lib/watch').mark() end
+function act.crop() require('lib/watch').crop() end
+act['ab-loop'] = function()
+	A.run('no-osd', 'ab-loop')
+	say('loop_ab', not A.p.loop_a and 'Repeat from here' or not A.p.loop_b and 'Repeating up to here' or 'Repeating is off')
+end
+act['pause-after-line'] = function()
+	local lines = require('lib/lines')
+	lines.pause_after(not lines.pausing)
+	say('pause', 'Pause after each line', lines.pausing and 'On' or 'Off')
+end
 function act.screenshot() A.run('no-osd', 'screenshot') say('camera', 'Screenshot saved') end
 function act.reload() require('menus/stream').reload() end
 function act.live() require('menus/stream').live() end
@@ -529,6 +540,7 @@ local function default_menu()
 		if n > 0 then add(page_row('Picture', 'image', 'picture')) end
 		if url then add({title = 'Stream', icon = 'globe', open = function() return require('menus/stream').menu() end}) end
 	end
+	if loaded and not A.p.image then add({title = 'While watching', icon = 'timer', open = function() return require('menus/watch').watching() end}) end
 	if #M.has_profiles() > 0 then add(page_row('Profiles', 'profiles', 'profiles')) end
 	if #items > 0 then items[#items].separator = true end
 	add(page_row('Playlist', 'playlist', 'playlist'))
@@ -564,6 +576,7 @@ function M.ask_text(title, now, done)
 	menu.push(data)
 	data.on_search(data.query)
 end
+for _, n in ipairs({'bookmarks', 'dialogue', 'speed', 'sleep'}) do M[n] = function() return require('menus/watch')[n]() end end
 function M.settings() return require('menus/settings').menu() end
 M['stream-quality'] = function() return require('menus/stream').quality() end
 function M.stream() return require('menus/stream').menu() end

@@ -26,6 +26,9 @@ On the start screen the arrows move, Enter picks, Delete removes a film from the
 | `history` | What you watched |
 | `load-subtitles`, `load-audio`, `load-video` | The file browser, to add a track |
 | `download-subtitles` | Search on OpenSubtitles.com |
+| `bookmarks` | The bookmarks of this file |
+| `dialogue` | All lines of the subtitles, to search and jump to |
+| `speed`, `sleep` | Speed, and the sleep timer |
 | `stream`, `stream-quality` | Tools for videos from the web |
 | `profiles` | Profiles that come in pairs, see below |
 | `picture` | Aspect ratio, zoom, colors |
@@ -48,6 +51,10 @@ Press the same key again to close a menu.
 | `paste`, `paste-to-open`, `paste-to-playlist` | Plays or adds what you copied |
 | `screenshot` | Saves a screenshot |
 | `skip` | Skips the opening, ending, recap or sponsor that is playing |
+| `bookmark` | Keeps this moment |
+| `crop` | Cuts off black bars, or shows them again |
+| `ab-loop` | Repeats a part: press at its start and at its end, and again to stop |
+| `pause-after-line` | Pauses after each subtitle |
 | `close-file` | Closes the file and goes to the start screen |
 | `reload`, `live` | Loads a stream again, or jumps to the newest part of it |
 | `toggle-ui`, `flash-ui` | Keeps the controls on screen, or shows them for a moment |

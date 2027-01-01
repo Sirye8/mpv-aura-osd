@@ -51,6 +51,25 @@ function M.plain(x0, y0, x1, y1, color, alpha)
 end
 function M.verbatim(s) add(s) end
 
+-- A soft curve through points, filled down to y.
+function M.hills(x0, x1, y, points, color, alpha)
+	local function p(px, py) return floor((px * k + tx) * 8), floor((py * k + ty) * 8) end
+	local sx, sy = p(x0, y)
+	local parts = {format('m %d %d l %d %d', sx, sy, p(x0, points[1][2]))}
+	local lx, ly = x0, points[1][2]
+	for _, q in ipairs(points) do
+		local a, b = p((lx + q[1]) / 2, ly)
+		local c, d = p((lx + q[1]) / 2, q[2])
+		local e, f = p(q[1], q[2])
+		parts[#parts + 1] = format('b %d %d %d %d %d %d', a, b, c, d, e, f)
+		lx, ly = q[1], q[2]
+	end
+	local a, b = p(x1, ly)
+	local c, d = p(x1, y)
+	parts[#parts + 1] = format('l %d %d %d %d', a, b, c, d)
+	add(format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\blur0%s\\1c&H%s&\\1a&H%s&\\p4}%s', clip, color, hex(alpha), table.concat(parts, ' ')))
+end
+
 -- In pixels of the window, whatever the transform is.
 function M.raw(x0, y0, x1, y1, r, color, alpha, extra) shape(x0, y0, x1, y1, r, color, alpha, extra) end
 

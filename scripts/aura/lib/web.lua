@@ -47,7 +47,7 @@ end
 
 local words = {
 	web_skips = 'Look up skip times on the web?', web_sponsors = 'Look up sponsors in YouTube videos?',
-	web_lyrics = 'Look up lyrics on the web?', web_replayed = 'Show the most replayed parts of YouTube videos?',
+	web_lyrics = 'Look up lyrics on the web?',
 }
 local asked = {}
 -- Runs fn when this kind of question is fine. The first time, a card asks; no answer means asking again another day.
