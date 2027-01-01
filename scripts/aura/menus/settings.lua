@@ -84,7 +84,7 @@ end
 page('Looks', 'palette', function()
 	local colors = {{'theme', 'Of the theme'}, {'picture', 'Of the cover or film'}}
 	if require('lib/system').accent or require('mp').get_property('platform') == 'windows' then colors[3] = {'system', 'Of Windows'} end
-	for _, n in ipairs({'violet', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'graphite'}) do colors[#colors + 1] = {n, n, theme.ass(theme.rgb(theme.presets[n]))} end
+	for _, n in ipairs({'violet', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'graphite'}) do colors[#colors + 1] = {n, (n:gsub('^%l', string.upper)), theme.ass(theme.rgb(theme.presets[n]))} end
 	return {
 		{title = 'Theme', key = 'theme', hint = A.opt.theme == 'custom' and 'Your own' or A.opt.theme == 'system' and 'Like the system' or (theme.themes[A.opt.theme] or theme.themes.dark)[1], open = function()
 			return {title = 'Theme', keep_open = true, search = false, build = function()
@@ -381,7 +381,7 @@ page('Updates', 'download', function()
 	if not link.on and update.can_get_rich() then
 		rows[#rows].separator = true
 		rows[#rows + 1] = {title = 'Get mpv-rich-presence', icon = 'person', help = 'Shows what you play on Discord and keeps your lists up to date', open = function()
-			local data = {title = 'mpv-rich-presence', keep_open = false, foot = 'It shows what you play on Discord as soon as mpv starts again. You can turn that off in its panel', search = false, width = 380, empty = 'Asking GitHub…', items = {}}
+			local data = {title = 'mpv-rich-presence', keep_open = false, foot = 'Shows what you play on Discord, from the next start of mpv', search = false, width = 380, empty = 'Asking GitHub…', items = {}}
 			update.latest(update.rich, function(r, why)
 				if not (menu.on and menu.page().data == data) then return end
 				if not r then data.empty = why menu.refresh() return end
@@ -399,16 +399,34 @@ end)
 --[[ Looks that were kept ]]
 
 local function saved() return store.open('looks') end
--- What a look is made of: everything on the pages about looks.
-local function look_keys()
-	local keys = {}
+-- What a look is made of: everything on the pages about looks, and the colors of a theme of one's own.
+local function look_rows()
+	local rows = {{key = 'theme_ground', color = true}, {key = 'theme_ink', color = true}}
 	for _, p in ipairs(pages) do
-		if p.title == 'Looks' or p.title == 'Glow' or p.title == 'Motion' or p.title == 'Layout' then keys_in(p.rows(), keys) if p.more then keys_in(p.more(), keys) end end
+		if p.title == 'Looks' or p.title == 'Glow' or p.title == 'Motion' or p.title == 'Layout' then
+			for _, list in ipairs({p.rows(), p.more and p.more() or {}}) do for _, r in ipairs(list) do if r.key then rows[#rows + 1] = r end end end
+		end
 	end
-	return keys
+	return rows
 end
-local function wear(t) for _, k in ipairs(look_keys()) do if t[k] ~= nil and type(t[k]) == type(A.opt[k]) then config.set(k, t[k], true) end end A.apply() end
-local function mine() local t = {} for _, k in ipairs(look_keys()) do t[k] = A.opt[k] end return t end
+-- One that was pasted can come from anybody: only what the menu itself could set gets in.
+local function fits(r, v)
+	if type(v) ~= type(A.opt[r.key]) then return nil end
+	if r.key == 'theme' then return (v == 'system' or v == 'custom' or theme.themes[v]) and v or nil end
+	if type(v) == 'string' and theme.is_hex((v:gsub('^#', ''))) and (r.color or r.key == 'accent') then return v end
+	if r.color then return nil end
+	if r.min then return math.max(r.min, math.min(r.max, v)) end
+	if r.choices then for _, c in ipairs(r.choices) do if c[1] == v then return v end end return nil end
+	return type(v) == 'string' and (v:gsub('[^%w_,%-]', '')) or v
+end
+local function wear(t)
+	for _, r in ipairs(look_rows()) do
+		local v = fits(r, t[r.key])
+		if v ~= nil then config.set(r.key, v, true) end
+	end
+	A.apply()
+end
+local function mine() local t = {} for _, r in ipairs(look_rows()) do t[r.key] = A.opt[r.key] end return t end
 local function say(...) require('menus/init').say(...) end
 
 local function looks()
