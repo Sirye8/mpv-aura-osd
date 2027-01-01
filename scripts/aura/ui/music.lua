@@ -3,7 +3,9 @@
 local mp = require('mp')
 local A = require('lib/app')
 local motion = require('lib/motion')
+local morph = require('lib/morph')
 local draw = require('lib/draw')
+local glass = require('lib/glass')
 local text = require('lib/text')
 local theme = require('lib/theme')
 local link = require('lib/link')
@@ -13,6 +15,7 @@ local max, min, floor, sin, cos, exp = math.max, math.min, math.floor, math.sin,
 local cover, lyrics, sound -- loaded with the first song
 local veil, lift, scroll, near = motion.new(0), motion.new(0), motion.new(0), motion.new(0)
 local art, study, art_for
+local coming -- the colors that the veil takes on while it comes up
 local ours, was -- the track we have added, and what we have changed in mpv
 local place, pending
 local INK = 'FFFFFF'
@@ -78,23 +81,29 @@ local function colors()
 	return list
 end
 
-local seen_for
+local seen_for, seen_song
 local function bake()
 	if not M.on or A.w < 64 or A.h < 64 then return end
-	place = layout()
-	local o = A.opt
-	local key = table.concat({A.w, A.h, place.x, place.y, place.size, place.r, o.music_dim, tostring(art), art and '' or A.theme.accent}, ' ')
-	if key == seen_for then return end
-	seen_for = key
-	study = art and (art.study or cover.study(art)) or cover.plain(A.theme.accent_rgb)
-	if art then art.study = study end
-	local k = min(1, 2560 / A.w)
-	local at = place.size > 0 and {place.x * k, place.y * k, place.size * k, place.r * k} or nil
-	motion.go(veil, 1, 'fade')
-	cover.paint(cover.file(), floor(A.w * k), floor(A.h * k), art, study, at, o.music_dim, function() return M.on and seen_for == key end, function(fine)
+	local next, o = layout(), A.opt
+	local song_now = A.w .. ' ' .. A.h .. ' ' .. (mp.get_property('path') or '')
+	-- Only the look is another: what is there stays until the new one is painted, and then it takes a moment.
+	local soft = place and ours and song_now == seen_song and veil.to == 0
+	if not soft then place = next end
+	local key = table.concat({A.w, A.h, next.x, next.y, next.size, next.r, o.music_dim, tostring(art), art and '' or morph.final().theme.accent}, ' ')
+	if key == seen_for then place = next return end
+	seen_for, seen_song = key, song_now
+	local fresh = art and (art.study or cover.study(art)) or cover.plain(morph.final().theme.accent_rgb)
+	if art then art.study = fresh end
+	if not soft then study = fresh end
+	-- There is nothing fine in it without a cover, and a small one is there sooner.
+	local k = min(1, 2560 / A.w) * (art and 1 or 0.5)
+	local at = next.size > 0 and {next.x * k, next.y * k, next.size * k, next.r * k} or nil
+	if not soft then motion.go(veil, 1, 'fade') end
+	cover.paint(cover.file(), floor(A.w * k), floor(A.h * k), art, fresh, at, o.music_dim, function() return M.on and seen_for == key end, function(fine)
 		if not fine then return end
 		local function put()
 			if not M.on or seen_for ~= key then return end
+			place, study, coming = next, fresh, nil
 			local old = ours
 			if not was then
 				was = {}
@@ -104,10 +113,11 @@ local function bake()
 			for _, t in ipairs(mp.get_property_native('track-list') or {}) do if t.type == 'video' and t.title == 'mpv-aura-osd' then ours = t.id end end
 			if ours then mp.set_property('file-local-options/vid', ours) end
 			if old and old ~= ours then mp.commandv('video-remove', old) end
-			mp.add_timeout(0.09, function() motion.go(veil, 0, 'slow', 0.004) A.request() end)
+			mp.add_timeout(0.09, function() motion.go(veil, 0, soft and 'fade' or 'slow', 0.004) A.request() end)
 		end
 		-- The old one goes once it is covered.
-		mp.add_timeout(veil.x > 0.9 and 0 or 0.08, put)
+		if soft then coming = fresh motion.go(veil, 1, 'retreat', 0.004) A.request() end
+		mp.add_timeout(veil.x > 0.9 and 0 or soft and 0.13 or 0.08, put)
 	end)
 	A.request()
 end
@@ -206,13 +216,13 @@ mp.register_event('shutdown', function() if cover then os.remove(cover.file()) e
 link.listen(function() if M.on and not art and not original() then find_art() end end)
 local last
 function M.resized()
-	local now = A.w .. ' ' .. A.h .. ' ' .. A.s
-	if now == last then return end
+	local now = A.w .. ' ' .. A.h
+	local turned = now ~= last
 	last = now
 	if not M.on then return end
 	-- The old picture would be pulled out of shape.
-	if place then motion.put(veil, 1) end
-	rebake(0.08)
+	if turned and place then motion.put(veil, 1) end
+	rebake(turned and 0.08 or 0)
 end
 
 --[[ What moves with the song ]]
@@ -259,8 +269,10 @@ local function mix(list, f)
 	local a, b, t = list[i], list[i + 1], x - i + 1
 	return theme.ass({a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t})
 end
-local function size() return A.opt.visualizer_size end
-local function force() return A.opt.visualizer_strength end
+-- One kind sinks down before the next one rises.
+local kind, grown = nil, motion.new(1)
+local function size() return A.look.visualizer_size * max(0.01, grown.x) end
+local function force() return A.look.visualizer_strength * max(0, grown.x) end
 
 local show = {}
 function show.bars(list, base)
@@ -350,7 +362,7 @@ local function wrap(s, size, room)
 	return out
 end
 local function arrange(o)
-	local size = 25 * A.s * A.opt.lyrics_size * (o.beside and 0.8 or 1)
+	local size = 25 * A.s * A.look.lyrics_size * (o.beside and 0.8 or 1)
 	local room = o.lx1 - o.lx0
 	local key = table.concat({lyrics.version, floor(room), floor(size * 10)}, ' ')
 	if key == rows_for then return rows, size end
@@ -455,6 +467,7 @@ end
 
 local words_were
 function M.draw()
+	glass.cloak = M.on and max(0, min(1, veil.x)) or 0
 	if not M.on then return end
 	local s = A.s
 	-- The words came, or did not: the cover moves to make room, or back.
@@ -462,7 +475,14 @@ function M.draw()
 	if words_were ~= words then words_were = words own_words() if place then rebake(0.01) end end
 	local o = place
 	if veil.x > 0.003 or not place then
-		draw.verbatim(draw.plain(0, 0, A.w, A.h, study and theme.ass({study.grid[72][1] * 0.3, study.grid[72][2] * 0.3, study.grid[72][3] * 0.3}) or '100E0E', place and max(0, min(1, veil.x)) or 1))
+		local color = '100E0E'
+		if study then
+			local a, c = study.grid[72], {}
+			local b, x = (coming or study).grid[72], max(0, min(1, veil.x))
+			for i = 1, 3 do c[i] = (a[i] + (b[i] - a[i]) * x) * 0.3 end
+			color = theme.ass(c)
+		end
+		draw.verbatim(draw.plain(0, 0, A.w, A.h, color, place and max(0, min(1, veil.x)) or 1))
 	end
 	if not o then return end
 	local bar = require('ui/bar')
@@ -470,7 +490,14 @@ function M.draw()
 	-- What moves stands on the controls while they are there: seen through them it would only disturb.
 	local up = bar.on and bar.top > 0 and A.h - bar.top + 12 * s or 14 * s
 	if lift.to ~= up then motion.go(lift, up, 'panel', 0.2) end
-	local v = A.opt.visualizer
+	if kind ~= A.opt.visualizer then
+		if not show[kind] or grown.x < 0.03 then
+			if show[kind] or kind then motion.put(grown, 0) end
+			kind = A.opt.visualizer
+			motion.go(grown, 1, 'follow', 0.004)
+		else motion.go(grown, 0, 'retreat', 0.01) end
+	end
+	local v = kind
 	if show[v] then
 		hear()
 		local list = colors()
