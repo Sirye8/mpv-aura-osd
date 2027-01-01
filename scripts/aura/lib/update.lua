@@ -11,7 +11,7 @@ local windows = files.windows
 local mac = mp.get_property('platform') == 'darwin'
 
 local arch = jit and jit.arch or 'x64'
-M.ours = {repo = 'Sirye8/mpv-aura-osd', name = 'mpv-aura-osd', asset = '^mpv%-aura%-osd.*%.zip$', proof = 'scripts/aura/main.lua', owns = 'scripts/aura'}
+M.ours = {repo = 'Sirye8/mpv-aura-osd', name = 'mpv-aura-osd', asset = '^mpv%-aura%-osd%-?v?[%d.]*%.zip$', proof = 'scripts/aura/main.lua', owns = 'scripts/aura'}
 M.rich = {repo = 'Sirye8/mpv-rich-presence', name = 'mpv-rich-presence', asset = (windows and '^mpv%-rich%-presence%-windows%-x64' or '^mpv%-rich%-presence%-linux%-x64') .. '%.zip$', proof = 'scripts/mpv-rich-presence/main.lua'}
 -- It is only made for these, and whoever has any part of it gets new versions from its own panel.
 function M.can_get_rich()
@@ -65,15 +65,16 @@ local function write(path, s)
 	local ok = f:write(s)
 	return f:close() and ok and true or false
 end
-local function make(dir)
+function M.make(dir)
 	if utils.file_info(dir) then return true end
 	mp.command_native({name = 'subprocess', playback_only = false, capture_stdout = true, capture_stderr = true, args = windows and {'cmd', '/c', 'mkdir', native(dir)} or {'mkdir', '-p', dir}})
 	return utils.file_info(dir) ~= nil
 end
-local function clear(dir)
+function M.clear(dir)
 	if not utils.file_info(dir) then return end
 	mp.command_native({name = 'subprocess', playback_only = false, capture_stdout = true, capture_stderr = true, args = windows and {'cmd', '/c', 'rmdir', '/s', '/q', native(dir)} or {'rm', '-rf', dir}})
 end
+local make, clear = M.make, M.clear
 local function walk(dir, rel, out)
 	for _, n in ipairs(utils.readdir(dir, 'files') or {}) do out[#out + 1] = rel .. n end
 	for _, n in ipairs(utils.readdir(dir, 'dirs') or {}) do walk(dir .. '/' .. n, rel .. n .. '/', out) end

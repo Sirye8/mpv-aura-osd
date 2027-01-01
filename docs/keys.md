@@ -31,6 +31,7 @@ On the start screen the arrows move, Enter picks, Delete removes a film from the
 | `dialogue` | All lines of the subtitles, to search and jump to |
 | `speed`, `sleep` | Speed, and the sleep timer |
 | `music` | Cover, lyrics and visualizer for songs |
+| `torrent` | Speed, people and episodes of the torrent that plays, or how to get started with torrents |
 | `clip` | Cuts out a part as a video or GIF |
 | `stream`, `stream-quality` | Tools for videos from the web |
 | `profiles` | Profiles that come in pairs, see below |

@@ -180,7 +180,7 @@ function M.menu()
 	data.empty = 'Type a title and press Enter'
 	data.on_search = function(q) if q ~= '' or hash then get(q, 1) end end
 	-- Start with what is playing.
-	local title = path and (files.is_url(path) and mp.get_property('media-title', '') or select(2, files.split(path)):gsub('%.[^.]+$', '')) or ''
+	local title = path and files.stem(path) or ''
 	data.query = title:gsub('%b[]', ' '):gsub('[._]', ' '):gsub('%s+', ' '):gsub('^ ', ''):gsub(' $', '')
 	if data.query ~= '' then mp.add_timeout(0, function() if menu.holds(data) then get(data.query, 1) end end) end
 	return data

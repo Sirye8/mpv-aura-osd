@@ -33,6 +33,8 @@ local A = {
 		-- The music view
 		music_view = true, music_cover = 'rounded', music_title = true, music_dim = 0.55, lyrics = true, lyrics_size = 1, lyrics_offset = 0,
 		visualizer = 'bars', visualizer_strength = 1, visualizer_smoothness = 0.35, visualizer_size = 1, visualizer_color = 'cover', visualizer_rate = 'calm', visualizer_streams = true,
+		-- Torrents
+		torrents = true, torrent_pick = 'ask', torrent_queue = true, torrent_next = true, torrent_subs = true, torrent_numbers = 'controls', torrent_buffer = 'auto', torrent_upload = 32, torrent_program = '',
 		-- New versions
 		update_check = 'ask', update_install = false,
 		-- Streaming and subtitles

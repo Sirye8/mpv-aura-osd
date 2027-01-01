@@ -284,6 +284,7 @@ local function kept_data()
 			row('What I watched', 'history', count('history'), 'Forget all of it', function() require('lib/history').clear() start.collect() end),
 			row('Bookmarks', 'chapters', count('bookmarks'), 'Remove them from every file', function() require('lib/watch').forget_all() end),
 			row('Pinned folders', 'pin', #files.pinned(), 'Unpin all', function() empty('folders')() start.collect() end),
+			row('Torrents', 'torrent', count('torrents'), 'Forget where they came from', empty('torrents')),
 			row('Answers of the web', 'globe', count('web'), 'Forget all of them', empty('web')),
 			row('Saved looks', 'palette', count('looks'), 'Remove all of them', empty('looks')),
 			row('Subtitles, sound and picture', 'sliders', count('player'), 'Put them back', function()
@@ -341,6 +342,24 @@ end, function()
 		slider('Volume step', 'volume_step', 'For the wheel', 1, 10, 1, plain),
 		slider('Speed step', 'speed_step', 'For the wheel', 0.05, 0.5, 0.05, plain),
 		slider('Seek step', 'timeline_step', 'For the wheel on the timeline', 1, 60, 1, seconds),
+	}
+end)
+
+page('Torrents', 'torrent', function()
+	local there = A.opt.torrent_program ~= '' or store.allowed() and require('mp.utils').file_info(store.dir() .. '/torrent') and require('lib/torrent').program()
+	return {
+		toggle('Play torrents', 'torrents', 'Magnet links and .torrent files'),
+		{title = 'The program for it', icon = 'download', hint = there and 'In place' or 'Not here yet', open = function() return require('menus/torrent').guide() end},
+		choice('Several films in one', 'torrent_pick', 'The first is the next one you haven\'t seen, if you saw some', {{'ask', 'Ask'}, {'first', 'The first'}}),
+		toggle('The rest in the playlist', 'torrent_queue'),
+		toggle('Get the next one ready', 'torrent_next', 'Its start, when this one is nearly over'),
+		toggle('Subtitles from the torrent', 'torrent_subs'),
+		slider('Give back', 'torrent_upload', 'While you watch. Nothing at all can make others send slower. That starts with the next torrent', 0, 1024, 16, function(v) return v == 0 and 'Nothing' or string.format('%d KB/s', v) end),
+	}
+end, function()
+	return {
+		choice('Memory', 'torrent_buffer', 'Automatic is two minutes ahead and never over 512 MB', {{'auto', 'Automatic'}, {'128', '128 MB'}, {'256', '256 MB'}, {'512', '512 MB'}, {'1024', '1 GB'}, {'2048', '2 GB'}}),
+		choice('Speed and people', 'torrent_numbers', nil, {{'controls', 'With the controls'}, {'waiting', 'While it waits'}, {'always', 'Always'}, {'off', 'Off'}}),
 	}
 end)
 

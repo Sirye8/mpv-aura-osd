@@ -17,7 +17,7 @@ local function allowed()
 	local path = mp.get_property('path')
 	if not A.opt.history or not path or not store.allowed() then return end
 	if link.on and not link.about() or link.private() then return end
-	if path == '-' or path:find('^%a+://') and not path:find('^https?://') then return end
+	if path == '-' or path:find('^%a+://') and not path:find('^https?://') and not path:find('^torrent://') then return end
 	return true
 end
 
@@ -42,6 +42,12 @@ function M.list()
 	return t
 end
 
+local function next_of(key)
+	if not files.is_url(key) then return files.neighbour(1) end
+	local after = key:find('^torrent://') and mp.get_property('playlist/' .. mp.get_property_number('playlist-pos', 0) + 1 .. '/filename')
+	return after and after:find('^torrent://') and after or nil
+end
+
 local function save(leaving)
 	if not allowed() then return end
 	local pos, d = mp.get_property_number('time-pos'), mp.get_property_number('duration')
@@ -57,7 +63,7 @@ local function save(leaving)
 	local live = not d or d <= 0
 	local done = not live and (pos > d * 0.95 or d - pos < 30 and d > 300)
 	db():set(key, {at = os.time(), title = title, pos = not live and not done and floor(pos) or nil, duration = not live and floor(d) or nil, done = done or nil,
-		next = leaving and done and not files.is_url(key) and files.neighbour(1) or nil, kind = not A.p.has_video and 'audio' or nil})
+		next = leaving and done and next_of(key) or nil, kind = not A.p.has_video and 'audio' or nil})
 	if not leaving then return end
 	if A.p.has_video then pcall(keep_picture, key) end
 	local list = M.list()
@@ -79,9 +85,14 @@ end
 -- For the file that is open, until it is closed.
 function M.private(on)
 	A.private = on or nil
-	if on then M.remove(files.current()) end
+	if not on then return end
+	local key = files.current()
+	M.remove(key)
+	-- Where a torrent came from is part of what was watched.
+	local hash = (key or ''):match('^torrent://(%x+)')
+	if hash then store.open('torrents'):set(hash, nil) end
 end
-function M.clear() for _, e in ipairs(M.list()) do M.remove(e.key) end db():flush() end
+function M.clear() store.open('torrents'):clear() for _, e in ipairs(M.list()) do M.remove(e.key) end db():flush() end
 function M.play(e, how)
 	local path = how ~= 'again' and e.done and e.next or e.key
 	local at = path == e.key and how ~= 'again' and e.pos

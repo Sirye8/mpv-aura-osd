@@ -237,7 +237,7 @@ function M.history(query)
 	return {title = 'History', type = 'history', query = query, width = 440, search = true, empty = 'Nothing yet', item_actions = {{name = 'remove', icon = 'remove'}}, build = function()
 		local items = {}
 		for _, e in ipairs(history.list()) do
-			items[#items + 1] = {title = e.title, hint = history.hint(e), icon = e.kind == 'audio' and 'music' or files.is_url(e.key) and 'globe' or 'video', value = e.key, copy = e.key, keep_open = false, run = function(ev)
+			items[#items + 1] = {title = e.title, hint = history.hint(e), icon = e.kind == 'audio' and 'music' or files.is_torrent(e.key) and 'torrent' or files.is_url(e.key) and 'globe' or 'video', value = e.key, copy = e.key, keep_open = false, run = function(ev)
 				if ev.action == 'remove' then history.remove(e.key) require('ui/start').collect() menu.refresh() else history.play(e, ev.ctrl and 'again') end
 			end}
 		end
@@ -327,7 +327,7 @@ M['open-file'] = function()
 end
 M['open-folder'] = function(at)
 	local data
-	data = browse(start_folder(at), {'video', 'audio', 'image'}, function(path) A.run('loadfile', path) end, 'Open a folder', true, 'folder')
+	data = browse(start_folder(at), {'video', 'audio', 'image', 'torrent'}, function(path) A.run('loadfile', path) end, 'Open a folder', true, 'folder')
 	data.type = 'open-folder'
 	return data
 end
@@ -340,10 +340,14 @@ end
 M['load-subtitles'] = function() return M.load('sub') end
 M['load-audio'] = function() return M.load('audio') end
 M['load-video'] = function() return M.load('video') end
+function M.torrent()
+	local t = require('menus/torrent')
+	return files.is_torrent(files.current()) and A.p.loaded and t.now() or t.guide()
+end
 function M.music() return require('menus/music').menu() end
 M['open-link'] = function()
 	local s = menu.clipboard()
-	local data = {title = 'Open a link', type = 'open-link', search = 'always', placeholder = 'Paste or type a link', width = 460, query = files.is_url(s) and s or '', empty = 'Ctrl+V pastes'}
+	local data = {title = 'Open a link', type = 'open-link', search = 'always', placeholder = 'Paste or type a link', width = 460, query = (files.is_url(s) or files.is_torrent(s)) and s or '', empty = 'Ctrl+V pastes'}
 	data.on_search = function(q)
 		menu.page().all = q ~= '' and {
 			{title = 'Play now', icon = 'play', run = function() A.run('loadfile', q) end},
@@ -621,7 +625,8 @@ local function default_menu()
 		if n > 1 then add(page_row('Video tracks', 'video', 'video')) end
 		if #A.p.chapters > 0 then add(page_row('Chapters', 'chapters', 'chapters')) end
 		if n > 0 then add(page_row('Picture', 'image', 'picture')) end
-		if url then add({title = 'Stream', icon = 'globe', open = function() return require('menus/stream').menu() end}) end
+		if url and files.is_torrent(files.current()) then add(page_row('Torrent', 'torrent', 'torrent'))
+		elseif url then add({title = 'Stream', icon = 'globe', open = function() return require('menus/stream').menu() end}) end
 	end
 	if loaded and A.p.has_audio and not A.p.film then add(page_row('Music', 'music', 'music')) end
 	if loaded and not A.p.image then add({title = 'While watching', icon = 'timer', open = function() return require('menus/watch').watching() end}) end

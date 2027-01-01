@@ -185,7 +185,8 @@ local function more(id, x, y)
 		local url = files.is_url(e.key)
 		local items = {{title = e.done and e.next and 'Play the next one' or 'Go on', icon = 'play', run = function() history.play(e) end},
 			{title = e.done and 'Play it again' or 'Start over', icon = 'reset', run = function() history.play(e, 'again') end, separator = true}}
-		if url then items[#items + 1] = {title = 'Open its page', icon = 'open_new', run = function() files.browse(e.key) end}
+		if url and files.is_torrent(e.key) then items[#items].separator = true
+		elseif url then items[#items + 1] = {title = 'Open its page', icon = 'open_new', run = function() files.browse(e.key) end}
 		else
 			items[#items + 1] = {title = 'Show in its folder', icon = 'folder', run = function() files.show(e.key) end}
 			items[#items + 1] = {title = 'Browse its folder here', icon = 'open', run = function() A.menu_at('open-folder', (files.split(e.key))) end}

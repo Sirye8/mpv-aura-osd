@@ -87,7 +87,7 @@ local make = {
 		return {icon = 'playlist', tip = A.p.playlist_count > 1 and 'Playlist (' .. A.p.playlist_count .. ')' or 'Playlist', keep = 6, action = open('playlist')}
 	end,
 	['profiles'] = function() return A.has_profiles and {icon = 'profiles', tip = 'Profiles', keep = 5, action = open('profiles')} or nil end,
-	['quality'] = function() return A.p.network and {icon = 'quality', tip = 'Stream quality', keep = 5, action = open('stream-quality')} or nil end,
+	['quality'] = function() return A.p.network and not A.p.torrent and {icon = 'quality', tip = 'Stream quality', keep = 5, action = open('stream-quality')} or nil end,
 	['open-file'] = function() return {icon = 'open', tip = 'Open a file', keep = 4, action = open('open-file')} end,
 	['search'] = function() return {icon = 'search', tip = 'Keys and commands', keep = 2, action = open('keybinds')} end,
 	['settings'] = function() return {icon = 'settings', tip = 'Settings', keep = 4, action = open('settings')} end,

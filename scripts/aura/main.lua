@@ -6,6 +6,7 @@ local motion = require('lib/motion')
 local theme = require('lib/theme')
 local draw = require('lib/draw')
 local glass = require('lib/glass')
+local files = require('lib/files')
 local bar = require('ui/bar')
 local volume = require('ui/volume')
 local top = require('ui/top')
@@ -186,6 +187,8 @@ function frame()
 	music.draw()
 	start.draw()
 	around.line()
+	local torrent = package.loaded['lib/torrent']
+	if torrent then torrent.draw() end
 	menu.under()
 	volume.draw()
 	top.draw()
@@ -683,7 +686,7 @@ watch('loop-file', 'string', function(v) p.loop_file = v ~= 'no' end)
 watch('loop-playlist', 'string', function(v) p.loop_playlist = v ~= 'no' end)
 watch('ab-loop-a', 'number', function(v) p.loop_a = v end)
 watch('ab-loop-b', 'number', function(v) p.loop_b = v end)
-watch('demuxer-via-network', 'bool', function(v) p.network = v end)
+watch('demuxer-via-network', 'bool', function(v) p.network, p.torrent = v, (mp.get_property('path') or ''):find('^torrent://') ~= nil end)
 watch('volume-max', 'number', function(v) p.volume_max = max(100, v or 130) end)
 
 local function told(v, was) return was ~= nil and v ~= nil and v ~= was and calm() end
@@ -768,6 +771,11 @@ end
 mp.register_event('start-file', function() opening, A.subs_allowed = true, nil end)
 -- After the profiles that depend on the name of the file.
 mp.add_hook('on_preloaded', 90, allow)
+-- Before the scripts that look for web addresses.
+mp.add_hook('on_load', 5, function(hook)
+	local path = mp.get_property('path', '')
+	if opt.torrents and files.is_torrent(path) then require('lib/torrent').load(hook, path) end
+end)
 mp.observe_property('sub-ass-override', 'native', function(_, v)
 	p.sub_override = v
 	if v ~= 'yes' then A.subs_allowed = nil end
@@ -856,6 +864,7 @@ mp.register_event('seek', function()
 end)
 mp.register_event('playback-restart', function() A.request() end)
 mp.observe_property('paused-for-cache', 'bool', function(_, v)
+	A.buffering = v
 	if v and p.loaded then pill.say('message', 'buffer', 4, 'loading', 'Buffering') elseif v == false then pill.hide() end
 end)
 
@@ -899,6 +908,7 @@ function A.apply()
 	around.apply()
 	music.look()
 	mouse.apply()
+	if package.loaded['lib/torrent'] then package.loaded['lib/torrent'].changed() end
 	if opt.return_to_start then mp.set_property('idle', 'yes') end
 	measure()
 	reveal()

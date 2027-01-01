@@ -75,7 +75,7 @@ local function song(path)
 	for k, v in pairs(meta) do tag[k:lower()] = v end
 	local artist, title = tag.artist or tag.album_artist, tag.title
 	if not title then
-		local stem = files.is_url(path) and mp.get_property('media-title', '') or select(2, files.split(path)):gsub('%.[^.]+$', '')
+		local stem = files.stem(path)
 		local a, b = stem:match('^%d*[%s.%-]*(.-)%s+%-%s+(.+)$')
 		artist, title = artist or a, b or stem
 	end
@@ -103,7 +103,7 @@ function M.find(ids, done)
 		if v.state == 'looking' then return end -- it tells us when it knows, and whoever asked asks again
 	end
 	if M.is_song() then return still(song(path)) end
-	local name = files.is_url(path) and mp.get_property('media-title', '') or select(2, files.split(path))
+	local name = files.is_url(path) and files.stem(path) or select(2, files.split(path))
 	local r = M.read(name)
 	if not r then return end
 	r.ids, r.kind = {}, r.episode and (r.anime and 'anime' or 'series') or 'movie'

@@ -9,9 +9,27 @@ M.mac = mp.get_property('platform') == 'darwin'
 
 function M.is_url(path) return path ~= nil and path:find('^%a[%w.+-]+://') ~= nil end
 
+-- What a torrent comes as, and what it is inside of one (lib/torrent.lua).
+-- mpv takes a magnet link for a name in the folder it was started in, and puts that folder in front.
+function M.magnet(path)
+	local at = (path or ''):lower():find('magnet:%?')
+	-- And it turns the slashes of addresses inside into one backslash.
+	return at and (path:sub(at):gsub('\\', '/'):gsub('(%a+):/+', '%1://')) or nil
+end
+function M.is_torrent(path)
+	local p = (path or ''):lower()
+	return M.magnet(p) ~= nil or p:find('^torrent://') ~= nil or p:find('%.torrent$') ~= nil or p:find('^https?://[^?#]+%.torrent[?#]') ~= nil
+end
+-- What a file is called, without its ending. Addresses of the web rarely say it, so there the title has to do.
+function M.stem(path)
+	if M.is_url(path) and not path:find('^torrent://') then return mp.get_property('media-title', '') end
+	return (path:match('[^/\\]*$'):gsub('%.[^.]+$', ''):gsub('%%(%x%x)', function(h) return path:find('^torrent://') and string.char(tonumber(h, 16)) or '%' .. h end))
+end
+
 function M.current()
 	local path = mp.get_property('path')
 	if not path or M.is_url(path) then return path end
+	if M.magnet(path) then return M.magnet(path) end
 	return mp.command_native({'normalize-path', path}) or path
 end
 
@@ -32,7 +50,7 @@ function M.kinds()
 		kinds = {
 			video = set(mp.get_property_native('video-exts')), audio = set(mp.get_property_native('audio-exts')),
 			image = set(mp.get_property_native('image-exts')), playlist = set(mp.get_property_native('playlist-exts')),
-			sub = set(mp.get_property_native('sub-auto-exts')), archive = set(mp.get_property_native('archive-exts')),
+			sub = set(mp.get_property_native('sub-auto-exts')), archive = set(mp.get_property_native('archive-exts')), torrent = {torrent = true},
 		}
 		for _, e in ipairs({'srt', 'ass', 'ssa', 'vtt', 'sub', 'idx', 'sup', 'smi', 'mks', 'lrc', 'txt'}) do kinds.sub[e] = true end
 	end
