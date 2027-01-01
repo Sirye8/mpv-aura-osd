@@ -144,6 +144,7 @@ function frame()
 
 	local shader, ass = glass.finish(), draw.finish()
 	keep_apart(glass.live and glass.count() > 0)
+	link.boxed(not motion.any())
 	local new = ass ~= sent_ass or shader and shader ~= sent_glass
 	if ass ~= sent_ass then
 		sent_ass = ass

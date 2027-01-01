@@ -50,6 +50,13 @@ local function put(name, v)
 	told[name] = s
 	mp.set_property_native(ours .. '/' .. name, v)
 end
+-- Where our menu and questions are, so that its own wait or keep away. Told once they have come to rest.
+local boxes = {}
+function M.box(x, y, w, h) if M.on then boxes[#boxes + 1] = {math.floor(x), math.floor(y), math.ceil(x + w), math.ceil(y + h)} end end
+function M.boxed(resting)
+	if M.on and (resting or #boxes == 0) then put('boxes', boxes) end
+	boxes = {}
+end
 local function hex(c) return string.format('%02X%02X%02X', math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
 local function turned(ass) return ass:sub(5, 6) .. ass:sub(3, 4) .. ass:sub(1, 2) end
 

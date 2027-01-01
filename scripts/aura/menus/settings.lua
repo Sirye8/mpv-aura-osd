@@ -278,11 +278,10 @@ page('Updates', 'download', function()
 		toggle('Install them by itself', 'update_install', 'Settings, history and bookmarks stay as they are'),
 		{title = 'Look now', icon = 'download', run = function() update.look(true) end},
 	}
-	local there = link.on or require('mp.utils').file_info(require('mp').command_native({'expand-path', '~~home/' .. update.rich.proof}))
-	if not there and not files.mac then
+	if not link.on and update.can_get_rich() then
 		rows[#rows].separator = true
 		rows[#rows + 1] = {title = 'Get mpv-rich-presence', icon = 'person', help = 'Shows what you play on Discord and keeps your lists up to date', open = function()
-			local data = {title = 'mpv-rich-presence', keep_open = false, search = false, width = 380, empty = 'Asking GitHub…', items = {}}
+			local data = {title = 'mpv-rich-presence', keep_open = false, foot = 'It shows what you play on Discord as soon as mpv starts again. You can turn that off in its panel', search = false, width = 380, empty = 'Asking GitHub…', items = {}}
 			update.latest(update.rich, function(r, why)
 				if not (menu.on and menu.page().data == data) then return end
 				if not r then data.empty = why menu.refresh() return end

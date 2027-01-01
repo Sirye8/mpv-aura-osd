@@ -10,13 +10,14 @@ local theme = require('lib/theme')
 local history = require('lib/history')
 local link = require('lib/link')
 local others = require('lib/others')
+local small = require('lib/picture')
 local menu = require('ui/menu')
 local M = {on = false}
 local max, min, floor = math.max, math.min, math.floor
 local show = motion.new(0)
 local cards, tiles, spots = {}, {}, {}
 local chosen -- an id, moved by the keys and the pointer
-local pictures, hot = {}, {}
+local most, hot = 0, {}
 local FIRST_PICTURE = 50
 
 local function heat(id)
@@ -123,12 +124,8 @@ end
 M.collect = function() if M.on then collect() A.request() end end
 
 local function picture(n, file, x, y, w, h)
-	local key = file and string.format('%s %d %d %d %d', file, x, y, w, h)
-	if pictures[n] == key then return end
-	pictures[n] = key
-	if key then mp.command_native_async({'overlay-add', tostring(FIRST_PICTURE + n), string.format('%d', x), string.format('%d', y), file, '0', 'bgra', tostring(history.W), tostring(history.H), tostring(history.W * 4),
-		string.format('%d', w), string.format('%d', h)}, function() end)
-	else mp.command_native_async({'overlay-remove', tostring(FIRST_PICTURE + n)}, function() end) end
+	most = max(most, n)
+	small.show(FIRST_PICTURE + n, file, x, y, w, h)
 end
 -- Pictures lie on top of all drawings, so one has to go where a menu is.
 local function covered(x0, y0, x1, y1)
@@ -161,14 +158,14 @@ end
 function M.draw()
 	local v = show.x
 	if v <= 0.004 then
-		if not M.on then for n in pairs(pictures) do picture(n) end end
+		if not M.on then for n = 1, most do picture(n) end end
 		return
 	end
 	local s, t = A.s, A.theme
 	draw.verbatim(paint_ground())
 	-- Words under a menu would show through it.
 	v = v * (1 - max(0, min(1, menu.amount())))
-	if v <= 0.01 then spots = {} for n in pairs(pictures) do picture(n) end return end
+	if v <= 0.01 then spots = {} for n = 1, most do picture(n) end return end
 	spots = {}
 	local compact = A.opt.start_screen == 'compact'
 	-- Tiles: as many as fit beside each other, always in one or two rows.
@@ -226,7 +223,7 @@ function M.draw()
 		end
 		y = y + ch + 58 * s + 26 * s
 	end
-	for n in pairs(pictures) do if n > many then picture(n) end end
+	for n = many + 1, most do picture(n) end
 
 	for i, b in ipairs(tiles) do
 		local row, col = floor((i - 1) / per), (i - 1) % per
@@ -288,7 +285,7 @@ local function set(on)
 	else
 		-- The film is already there.
 		motion.put(show, 0)
-		for n in pairs(pictures) do picture(n) end
+		for n = 1, most do picture(n) end
 	end
 	M.keys()
 	A.request()

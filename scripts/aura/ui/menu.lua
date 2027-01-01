@@ -12,6 +12,7 @@ local glass = require('lib/glass')
 local text = require('lib/text')
 local icons = require('lib/icons')
 local others = require('lib/others')
+local link = require('lib/link')
 local props = require('lib/props')
 local bar = require('ui/bar')
 local M = {on = false}
@@ -847,6 +848,7 @@ function M.draw()
 	draw.place(ox, oy, k, 0, 0, alpha)
 	if M.on then A.zone({id = 'menu', press = function() end, release = function() end, wheel = M.wheel}, x, y, x + w, y + h) end
 	glass.pane(x, y, w, h, 18 * s, alpha, 'menu')
+	if M.on then link.box(x, y, w, h) end
 	local f = slide.x
 	if leaving and f > 0.02 and leaving.tops then
 		draw.place(ox, oy, k, 0, 0, alpha * f * f)

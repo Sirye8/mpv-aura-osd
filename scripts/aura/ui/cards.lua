@@ -9,6 +9,7 @@ local text = require('lib/text')
 local bar = require('ui/bar')
 local volume = require('ui/volume')
 local others = require('lib/others')
+local link = require('lib/link')
 local M = {}
 local list = {}
 local low, beside = motion.new(0), motion.new(0)
@@ -120,6 +121,7 @@ function M.draw()
 		local k = v < 1 and 0.6 + 0.4 * v or 1 + 0.3 * (v - 1)
 		draw.place(x + w / 2, y + h / 2, k, (1 - min(1, v)) * (w / 2 + 30 * s), 0, min(1, v * 1.5))
 		glass.pane(x, y, w, h, min(h / 2, 23 * s), min(1, v * 1.5), true)
+		if not c.gone then link.box(x, y, w, h) end
 		if not c.gone then A.zone({id = 'card-' .. c.key, card = c}, x, y, x + w, y + h) end
 		local cy = y + h / 2
 		local px = x + pad

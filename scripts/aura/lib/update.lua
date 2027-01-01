@@ -12,7 +12,14 @@ local mac = mp.get_property('platform') == 'darwin'
 
 local arch = jit and jit.arch or 'x64'
 M.ours = {repo = 'Sirye8/mpv-aura-osd', name = 'mpv-aura-osd', asset = '^mpv%-aura%-osd.*%.zip$', proof = 'scripts/aura/main.lua', owns = 'scripts/aura'}
-M.rich = {repo = 'Sirye8/mpv-rich-presence', name = 'mpv-rich-presence', asset = (windows and '^mpv%-rich%-presence%-windows%-x64' or '^mpv%-rich%-presence%-linux%-x64') .. '%.zip$', proof = 'scripts/rich-presence-conf.lua'}
+M.rich = {repo = 'Sirye8/mpv-rich-presence', name = 'mpv-rich-presence', asset = (windows and '^mpv%-rich%-presence%-windows%-x64' or '^mpv%-rich%-presence%-linux%-x64') .. '%.zip$', proof = 'scripts/mpv-rich-presence/main.lua'}
+-- It is only made for these, and whoever has any part of it gets new versions from its own panel.
+function M.can_get_rich()
+	if mac or arch ~= 'x64' then return false end
+	local home = mp.command_native({'expand-path', '~~home/scripts/'})
+	for _, n in ipairs({'mpv-rich-presence', 'rich-presence.dll', 'rich-presence.so', 'rich-presence-conf.lua'}) do if utils.file_info(home .. n) then return false end end
+	return true
+end
 
 local function numbers(v) local a, b, c = tostring(v):match('(%d+)%.?(%d*)%.?(%d*)') return tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0 end
 function M.newer(a, b)
@@ -87,7 +94,10 @@ function M.place(from, to, backup, owns)
 		local s = read(to .. '/' .. rel)
 		return s and make(parent(backup .. '/' .. rel)) and write(backup .. '/' .. rel, s)
 	end
-	for _, rel in ipairs(walk(from, '', {})) do
+	-- Licenses and the like at the top of an archive have no place in the folder of mpv.
+	local all = {}
+	for _, n in ipairs({'scripts', 'script-opts', 'fonts'}) do walk(from .. '/' .. n, n .. '/', all) end
+	for _, rel in ipairs(all) do
 		shipped[rel] = true
 		local target = to .. '/' .. rel
 		local there = utils.file_info(target)
@@ -167,7 +177,8 @@ end
 function M.install(what, r, done)
 	if M.state then return done(false, 'Already at it') end
 	if not store.allowed() then return done(false, 'mpv runs without a config folder') end
-	if what == M.ours then local ok, why = home() if not ok then return done(false, why) end end
+	if what == M.ours then local ok, why = home() if not ok then return done(false, why) end
+	elseif not M.can_get_rich() then return done(false, 'You have it already') end
 	M.state = 'Downloading'
 	local base = store.dir():gsub('\\', '/') .. '/update'
 	make(base)

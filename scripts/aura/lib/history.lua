@@ -5,9 +5,10 @@ local A = require('lib/app')
 local files = require('lib/files')
 local link = require('lib/link')
 local store = require('lib/store')
-local M = {W = 480, H = 270}
+local picture = require('lib/picture')
+local M = {W = picture.W, H = picture.H}
 local KEEP, PICTURES = 300, 24
-local floor, max, min = math.floor, math.max, math.min
+local floor, max = math.floor, math.max
 
 local function db() return store.open('history') end
 local hidden = false -- this file is not to be remembered
@@ -34,39 +35,7 @@ function M.picture(key)
 	return f and f.size == M.W * M.H * 4 and path or nil
 end
 
--- The picture on screen, made small, cut to 16:9 and given round corners.
-local function keep_picture(key)
-	local ok, ffi = pcall(require, 'ffi')
-	if not ok then return end
-	local shot = mp.command_native({'screenshot-raw', 'video', 'bgr0'})
-	if not shot or not shot.data or shot.w < 16 or shot.h < 16 then return end
-	local W, H = M.W, M.H
-	local src = ffi.cast('const uint8_t*', shot.data)
-	local out = ffi.new('uint8_t[?]', W * H * 4)
-	local cw, ch = shot.w, shot.h
-	if cw / ch > W / H then cw = ch * W / H else ch = cw * H / W end
-	local ox, oy = (shot.w - cw) / 2, (shot.h - ch) / 2
-	local n = max(1, min(4, floor(cw / W)))
-	local R = 21
-	for y = 0, H - 1 do
-		for x = 0, W - 1 do
-			local b, g, r = 0, 0, 0
-			for j = 0, n - 1 do
-				local sy = min(shot.h - 1, floor(oy + (y + (j + 0.5) / n) * ch / H)) * shot.stride
-				for i = 0, n - 1 do
-					local at = sy + min(shot.w - 1, floor(ox + (x + (i + 0.5) / n) * cw / W)) * 4
-					b, g, r = b + src[at], g + src[at + 1], r + src[at + 2]
-				end
-			end
-			local dx, dy = max(0, R - x - 0.5, x + 0.5 - W + R), max(0, R - y - 0.5, y + 0.5 - H + R)
-			local a = dx > 0 and dy > 0 and max(0, min(1, R - math.sqrt(dx * dx + dy * dy) + 0.5)) or 1
-			local k, to = a / (n * n), (y * W + x) * 4
-			out[to], out[to + 1], out[to + 2], out[to + 3] = b * k, g * k, r * k, a * 255
-		end
-	end
-	local f = io.open(utils.join_path(store.dir(), name_for(key) .. '.bgra'), 'wb')
-	if f then f:write(ffi.string(out, W * H * 4)) f:close() end
-end
+local function keep_picture(key) picture.take(utils.join_path(store.dir(), name_for(key) .. '.bgra')) end
 
 -- Newest first.
 function M.list()
