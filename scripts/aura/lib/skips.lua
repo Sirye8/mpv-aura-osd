@@ -51,6 +51,8 @@ end
 
 local timer
 local current
+local offered = false
+local inside, undone -- the part that is playing, and one that is meant to play after all
 local arm
 local told = {} -- those that were answered or had their time
 
@@ -62,13 +64,13 @@ end
 local function last_one(seg) return A.p.duration and seg.to >= A.p.duration - 4 end
 
 local function go(seg, by_itself)
-	told[seg] = true
+	told[seg], offered = true, false
 	require('ui/cards').hide('skip')
 	if last_one(seg) and A.p.playlist_count > 1 and (A.p.playlist_pos or 0) + 1 < A.p.playlist_count then A.act('next') return end
 	local from = mp.get_property_number('time-pos', seg.from)
 	mp.commandv('seek', last_one(seg) and max(seg.from, A.p.duration - 1) or seg.to, 'absolute+exact')
 	if by_itself then
-		require('ui/cards').show({key = 'skip', icon = 'next', text = 'Skipped the ' .. words[seg.kind], time = 6, buttons = {{'Undo', function() mp.commandv('seek', from, 'absolute+exact') end}}})
+		require('ui/cards').show({key = 'skip', icon = 'next', text = 'Skipped the ' .. words[seg.kind], time = 6, buttons = {{'Undo', function() undone = seg mp.commandv('seek', from, 'absolute+exact') end}}})
 	end
 end
 -- For the key: the part that is playing now, whether or not the button is still there.
@@ -79,6 +81,7 @@ function M.skip()
 end
 
 local function offer(seg)
+	offered = true
 	local next_one = last_one(seg) and A.p.playlist_count > 1 and (A.p.playlist_pos or 0) + 1 < A.p.playlist_count
 	require('ui/cards').show({key = 'skip', time = A.opt.skip_button_time, bind = A.opt.skip_key, buttons = {{next_one and 'Next episode' or 'Skip ' .. words[seg.kind], function() go(seg) end, true}},
 		on_time = function() told[seg] = true end})
@@ -90,14 +93,18 @@ local function look()
 	if not t then return end
 	local now
 	for _, seg in ipairs(M.list) do if t >= seg.from - 0.15 and t < seg.to - 2 and how(seg) ~= 'off' then now = seg break end end
+	-- The card that can undo it stays.
+	if not now and offered then offered = false require('ui/cards').hide('skip') end
+	local again = now and now ~= inside and now ~= undone
+	if now ~= inside then undone = nil end
+	inside = now
 	if now ~= current then
-		if current and not now then require('ui/cards').hide('skip') end
-		-- Undo lands in it again, and then it stays.
 		current = now
 		if now and not told[now] then
 			if how(now) == 'auto' and t < now.from + 3 then return go(now, true) end
 			offer(now)
-		end
+		-- Who comes back to it may want to skip it again.
+		elseif again then offer(now) end
 	end
 	arm(t)
 end
@@ -248,6 +255,7 @@ end
 M.read = read
 
 local function clear()
+	inside, undone, offered = nil, nil, false
 	M.list, current, told, asked, M.version = {}, nil, {}, nil, (M.version or 0) + 1
 	timer:kill()
 	require('ui/cards').hide('skip')
