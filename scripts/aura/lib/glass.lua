@@ -25,13 +25,13 @@ mp.observe_property('glsl-shaders', 'native', ensure)
 
 local shot = {0, 0}
 M.places = {}
--- `dims` is osd-dimensions, `params` video-target-params: bright HDR output would need other colours, and
+-- `dims` is osd-dimensions, `out` video-out-params with the size of the film, `params` video-target-params: bright HDR output would need other colours, and
 -- a turned picture other places.
-function M.setup(vo, dims, params, rotated)
+function M.setup(vo, dims, params, rotated, out)
 	local w, h = (dims.w or 0) - max(0, dims.ml or 0) - max(0, dims.mr or 0), (dims.h or 0) - max(0, dims.mt or 0) - max(0, dims.mb or 0)
 	video[1], video[2], video[3], video[4] = max(0, dims.ml or 0), max(0, dims.mt or 0), max(0, dims.ml or 0) + w, max(0, dims.mt or 0) + h
 	-- The size of a screenshot, unless the window shows the film at just that size.
-	local sw, sh = params and params.dw or 0, params and params.dh or 0
+	local sw, sh = out and out.dw or 0, out and out.dh or 0
 	M.same = math.abs(sw - w) < 1 and math.abs(sh - h) < 1
 	shot[1], shot[2] = M.same and 0 or sw, M.same and 0 or sh
 	local hdr = params and (params.gamma == 'pq' or params.gamma == 'hlg')

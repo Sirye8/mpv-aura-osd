@@ -98,8 +98,11 @@ function A.screenshot(flags, done)
 	if not (glass.live and glass.same) then return take() end
 	busy = busy + 1
 	veil(false)
-	take()
-	mp.add_timeout(0.03, function() veil(true) replied() end)
+	-- mpv can hold on to the old options until it has drawn once more.
+	mp.add_timeout(0.035, function()
+		take()
+		mp.add_timeout(0.03, function() veil(true) replied() end)
+	end)
 end
 
 local function progress_wanted()
@@ -354,7 +357,7 @@ local function measure()
 	-- A small window gets a smaller interface before parts of it are left out.
 	A.s = A.s * max(0.7, min(1, A.w / (760 * A.s), A.h / (420 * A.s)))
 	-- What the shader drew on is gone as soon as the file is.
-	glass.setup(p.vo, d, p.loaded and p.target or nil, (p.rotate or 0) % 180 ~= 0)
+	glass.setup(p.vo, d, p.loaded and p.target or nil, (p.rotate or 0) % 180 ~= 0, p.out)
 	link.look()
 	around.apply()
 	set_clock()
@@ -457,7 +460,8 @@ mp.observe_property('blend-subtitles', 'string', function(_, v)
 end)
 
 local function make_room()
-	local h = bar.on and A.h > 0 and (A.h - bar.top) / A.h or 0
+	-- Before it was laid out for the first time it has no place yet.
+	local h = bar.on and A.h > 0 and bar.top > 0 and (A.h - bar.top) / A.h or 0
 	local above = top.title.on and A.h > 0 and 54 * A.s / A.h or 0
 	if h == raised and above == covered then return end
 	covered = above
@@ -595,6 +599,7 @@ watch('border', 'bool', function(v) p.border = v end)
 watch('title-bar', 'bool', function(v) p.title_bar = v end)
 watch('current-vo', 'string', function(v) p.vo = v measure() end)
 watch('video-target-params', 'native', function(v) p.target = v measure() end)
+watch('video-out-params', 'native', function(v) p.out = v measure() end)
 watch('video-params/gamma', 'string', function(v) p.source_gamma = v end)
 watch('video-params/rotate', 'number', function(v) p.rotate = v measure() end)
 watch('display-fps', 'number', function(v) p.display_fps = v pace() end)
