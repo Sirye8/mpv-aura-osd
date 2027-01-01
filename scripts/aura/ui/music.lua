@@ -96,7 +96,7 @@ local function bake()
 	if art then art.study = fresh end
 	if not soft then study = fresh end
 	-- There is nothing fine in it without a cover, and a small one is there sooner.
-	local k = min(1, 2560 / A.w) * (art and 1 or 0.5)
+	local k = min(1, cover.most / A.w) * (art and 1 or 0.5)
 	local at = next.size > 0 and {next.x * k, next.y * k, next.size * k, next.r * k} or nil
 	if not soft then motion.go(veil, 1, 'fade') end
 	cover.paint(cover.file(), floor(A.w * k), floor(A.h * k), art, fresh, at, o.music_dim, function() return M.on and seen_for == key end, function(fine)
@@ -191,7 +191,6 @@ local function leave()
 end
 local function enter()
 	if not cover then cover, lyrics, sound = require('lib/cover'), require('lib/lyrics'), require('lib/sound') end
-	if not cover.able then return end
 	local again = M.on
 	M.on, M.free = true, nil
 	if not again then motion.put(veil, 1) end

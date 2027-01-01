@@ -3,18 +3,18 @@
 local mp = require('mp')
 local utils = require('mp.utils')
 local theme = require('lib/theme')
-local ok, ffi = pcall(require, 'ffi')
-local M = {able = ok}
+local bytes = require('lib/bytes')
+local M = {most = bytes.fast and 2560 or 1280}
 local max, min, floor, sqrt = math.max, math.min, math.floor, math.sqrt
-local MOST = 1000
+local MOST = bytes.fast and 1000 or 320
 
 -- Any picture in memory, made smaller if it is large, as {w, h, data} with blue, green, red and nothing.
 function M.keep(data, w, h, stride, step)
 	step = step or 4
-	local src = ffi.cast('const uint8_t*', data)
+	local src = bytes.of(data)
 	local k = max(1, max(w, h) / MOST)
 	local W, H = floor(w / k + 0.5), floor(h / k + 0.5)
-	local out, n = ffi.new('uint8_t[?]', W * H * 4), max(1, min(4, math.ceil(k)))
+	local out, n = bytes.room(W * H * 4), max(1, min(4, math.ceil(k)))
 	for y = 0, H - 1 do
 		for x = 0, W - 1 do
 			local a, b, c = 0, 0, 0
@@ -108,7 +108,9 @@ end
 -- Paints it in slices and writes it to `path`. `at` is {x, y, size, radius} of the cover in the picture, `dim` how dark
 -- the ground is. Calls done(ok); `still()` says whether anyone waits for it.
 function M.paint(path, W, H, art, study, at, dim, still, done)
-	local out = ffi.new('uint8_t[?]', W * H * 3)
+	-- LuaJIT is a lot faster with all of it at once. In plain Lua that would be a table of millions.
+	local whole = bytes.fast
+	local out, lines = bytes.room(W * (whole and H or 1) * 3), {string.format('P6\n%d %d\n255\n', W, H)}
 	local grid = study.grid
 	local cols = {}
 	for x = 0, W - 1 do
@@ -117,9 +119,9 @@ function M.paint(path, W, H, art, study, at, dim, still, done)
 		local f = u - i
 		cols[x] = {i, f * f * (3 - 2 * f)}
 	end
-	local ci, cf = ffi.new('int[?]', W), ffi.new('double[?]', W)
+	local ci, cf = bytes.wholes(W), bytes.numbers(W)
 	for x = 0, W - 1 do ci[x], cf[x] = cols[x][1], cols[x][2] end
-	local row = ffi.new('double[?]', (GW + 1) * 3)
+	local row = bytes.numbers((GW + 1) * 3)
 	local y, seed = 0, 1
 	local cx, cy, size, R = 0, 0, 0, 0
 	if at then cx, cy, size, R = at[1], at[2], at[3], at[4] end
@@ -137,6 +139,7 @@ function M.paint(path, W, H, art, study, at, dim, still, done)
 		end
 		-- Darker towards the bottom, where the controls are.
 		local light = (1 - dim) * (1.06 - 0.34 * (y / H) ^ 1.5)
+		local row_at = whole and y or 0
 		local qy = math.abs(y + 0.5 - cy - size / 2) - size / 2 + R
 		for x = 0, W - 1 do
 			local i, t = ci[x] * 3, cf[x]
@@ -177,9 +180,10 @@ function M.paint(path, W, H, art, study, at, dim, still, done)
 			-- A little noise, or a slow change of color shows steps.
 			seed = (seed * 1103515245 + 12345) % 2147483648
 			local n = seed / 2147483648
-			local to = (y * W + x) * 3
+			local to = (row_at * W + x) * 3 -- written like this, as LuaJIT makes other forms of it much slower
 			out[to], out[to + 1], out[to + 2] = max(0, min(255, r + n)), max(0, min(255, g + n)), max(0, min(255, b + n))
 		end
+		if not whole then lines[#lines + 1] = bytes.text(out, W * 3) end
 	end
 	local function step()
 		if not still() then return end
@@ -191,7 +195,8 @@ function M.paint(path, W, H, art, study, at, dim, still, done)
 		end
 		local f = io.open(path, 'wb')
 		if not f then return done(false) end
-		f:write(string.format('P6\n%d %d\n255\n', W, H), ffi.string(out, W * H * 3))
+		if whole then lines[2] = bytes.text(out, W * H * 3) end
+		f:write(table.concat(lines))
 		f:close()
 		done(true)
 	end

@@ -179,10 +179,9 @@ local function look()
 		return
 	end
 	if found_for == path or not A.p.has_video then return end
-	local ok, ffi = pcall(require, 'ffi')
-	local shot = ok and mp.command_native({'screenshot-raw', 'video', 'bgr0'})
+	local shot = mp.command_native({'screenshot-raw', 'video', 'bgr0'})
 	if not shot or not shot.data then return end
-	local p, bins = ffi.cast('const uint8_t*', shot.data), {}
+	local p, bins = require('lib/bytes').of(shot.data), {}
 	for i = 0, 35 do bins[i] = {0, 0, 0, 0} end
 	for y = 0, 53 do
 		for x = 0, 95 do

@@ -1,22 +1,21 @@
 -- Small pictures: taken from what is on screen, and shown on top of everything.
 local mp = require('mp')
 local A = require('lib/app')
+local bytes = require('lib/bytes')
 local M = {W = 480, H = 270}
 local max, min, floor = math.max, math.min, math.floor
 
 -- The picture on screen, made small, cut to 16:9 and given round corners. Written to `path`, true when that worked.
 function M.take(path, what)
-	local ok, ffi = pcall(require, 'ffi')
-	if not ok then return false end
 	local shot = A.kept and what and A.kept.shot or A.grab_now(what or 'video')
 	if not shot or not shot.data or shot.w < 16 or shot.h < 16 then return false end
 	local W, H = M.W, M.H
-	local src = ffi.cast('const uint8_t*', shot.data)
-	local out = ffi.new('uint8_t[?]', W * H * 4)
+	local src = bytes.of(shot.data)
+	local out = bytes.room(W * H * 4)
 	local cw, ch = shot.w, shot.h
 	if cw / ch > W / H then cw = ch * W / H else ch = cw * H / W end
 	local ox, oy = (shot.w - cw) / 2, (shot.h - ch) / 2
-	local n = max(1, min(4, floor(cw / W)))
+	local n = max(1, min(bytes.fast and 4 or 1, floor(cw / W)))
 	local R = 21
 	for y = 0, H - 1 do
 		for x = 0, W - 1 do
@@ -36,34 +35,32 @@ function M.take(path, what)
 	end
 	local f = io.open(path, 'wb')
 	if not f then return false end
-	f:write(ffi.string(out, W * H * 4))
+	f:write(bytes.text(out, W * H * 4))
 	f:close()
 	return true
 end
 
 -- Gives a picture of the same size round corners, where it is.
 function M.round(path)
-	local ok, ffi = pcall(require, 'ffi')
-	local f = ok and io.open(path, 'rb')
+	local f = io.open(path, 'rb')
 	if not f then return false end
 	local s = f:read('*a')
 	f:close()
 	local W, H, R = M.W, M.H, 21
 	if #s ~= W * H * 4 then return false end
-	local out = ffi.new('uint8_t[?]', #s)
-	ffi.copy(out, s, #s)
+	local src, out = bytes.of(s), bytes.room(#s)
 	for y = 0, H - 1 do
 		for x = 0, W - 1 do
 			local at = (y * W + x) * 4
 			local dx, dy = max(0, R - x - 0.5, x + 0.5 - W + R), max(0, R - y - 0.5, y + 0.5 - H + R)
 			local a = dx > 0 and dy > 0 and max(0, min(1, R - math.sqrt(dx * dx + dy * dy) + 0.5)) or 1
-			if a < 1 then out[at], out[at + 1], out[at + 2] = out[at] * a, out[at + 1] * a, out[at + 2] * a end
+			out[at], out[at + 1], out[at + 2] = src[at] * a, src[at + 1] * a, src[at + 2] * a
 			out[at + 3] = a * 255
 		end
 	end
 	f = io.open(path, 'wb')
 	if not f then return false end
-	f:write(ffi.string(out, #s))
+	f:write(bytes.text(out, #s))
 	f:close()
 	return true
 end

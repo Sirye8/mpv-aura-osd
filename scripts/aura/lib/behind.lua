@@ -5,6 +5,7 @@ local mp = require('mp')
 local A = require('lib/app')
 local motion = require('lib/motion')
 local draw = require('lib/draw')
+local bytes = require('lib/bytes')
 local M = {on = false}
 local max, min, floor, format = math.max, math.min, math.floor, string.format
 local W, H = 48, 27
@@ -23,20 +24,21 @@ end
 
 -- With `as_is` nothing lies on the glass, so what is seen of it is what it has to look like.
 local function patches(shot, panes, palette, as_is)
-	local ok, ffi = pcall(require, 'ffi')
-	if not ok or not shot or not shot.data or shot.w < 64 or shot.h < 64 then return end
-	local src = ffi.cast('const uint8_t*', shot.data)
+	if not shot or not shot.data or shot.w < 64 or shot.h < 64 then return end
+	local src = bytes.of(shot.data)
 	local rough, soft = {}, {}
 	local cw, ch = shot.w / W, shot.h / H
+	local n = bytes.fast and 6 or 3
+	local all = n * n * 255
 	for y = 0, H - 1 do
 		for x = 0, W - 1 do
 			local b, g, r = 0, 0, 0
 			local gb, gg, gr, on_glass = 0, 0, 0, 0
-			for j = 0, 5 do
-				local py = floor((y + (j + 0.5) / 6) * ch)
+			for j = 0, n - 1 do
+				local py = floor((y + (j + 0.5) / n) * ch)
 				local line = py * shot.stride
-				for i = 0, 5 do
-					local px = floor((x + (i + 0.5) / 6) * cw)
+				for i = 0, n - 1 do
+					local px = floor((x + (i + 0.5) / n) * cw)
 					local at = line + px * 4
 					local b1, g1, r1 = src[at], src[at + 1], src[at + 2]
 					for _, p in ipairs(panes) do
@@ -49,7 +51,7 @@ local function patches(shot, panes, palette, as_is)
 					b, g, r = b + b1, g + g1, r + r1
 				end
 			end
-			rough[y * W + x] = as_is and on_glass > 0 and {gr / on_glass / 255, gg / on_glass / 255, gb / on_glass / 255, true} or {r / 9180, g / 9180, b / 9180}
+			rough[y * W + x] = as_is and on_glass > 0 and {gr / on_glass / 255, gg / on_glass / 255, gb / on_glass / 255, true} or {r / all, g / all, b / all}
 		end
 	end
 	for y = 0, H - 1 do

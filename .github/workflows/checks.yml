@@ -14,10 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install Lua
-        run: sudo apt-get update && sudo apt-get install -y lua5.1 luajit
+        run: sudo apt-get update && sudo apt-get install -y lua5.1 lua5.2 luajit
       - name: Check the syntax of every script
         run: |
           find scripts -name '*.lua' -print0 | xargs -0 -n 1 luac5.1 -p
+          find scripts -name '*.lua' -print0 | xargs -0 -n 1 luac5.2 -p
           find scripts -name '*.lua' -print0 | xargs -0 -I{} luajit -bl {} /dev/null
       - name: Check that aura.conf matches the defaults
         run: python3 tools/check-config.py
