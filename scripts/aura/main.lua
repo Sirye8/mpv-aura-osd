@@ -466,16 +466,29 @@ local apart, blended = false, nil
 -- Whether a sign with drawings is there. The text of one can be a megabyte, so it is only read while there is glass.
 local sign, jumped, typeset, was_drawn = nil, false, false, false
 local ahead = require('lib/ahead')
+local lifted = mp.add_timeout(6, function() motion.go(glass.veil, 0, 'retreat', 0.004) A.request() end)
+lifted:kill()
 function weigh_signs()
-	local drawn = sign and ahead.is_sign(sign) or false
+	-- mpv tells about the lines of hidden subtitles too.
+	local on = glass.subs > 0
+	local drawn = on and sign and ahead.is_sign(sign) or false
 	if drawn then typeset = true ahead.ask() end
 	-- After a jump it takes a moment to hear what is there. In a film with signs there may be one.
 	local was = glass.signs
-	glass.signs = drawn or ahead.now or jumped and typeset
+	glass.signs = drawn or on and (ahead.now or jumped and typeset) or false
 	-- A sign mostly comes and goes with the scene.
 	if drawn ~= was_drawn or glass.signs ~= was and not ahead.now then behind.look(true) end
 	was_drawn = drawn
-	if glass.signs ~= was then A.request() end
+	if glass.signs ~= was or not on and glass.veil.to == 1 then
+		-- One that is known ahead gives time to fade. One that is there already has to be covered at once.
+		-- It stays for a while, as signs seldom come alone.
+		lifted:kill()
+		if drawn and glass.veil.x < 0.9 then motion.put(glass.veil, 1)
+		elseif glass.signs then motion.go(glass.veil, 1, 'fade', 0.004)
+		elseif on then lifted:resume()
+		else motion.go(glass.veil, 0, 'retreat', 0.004) end
+		A.request()
+	end
 end
 local function signs(_, s) sign = s weigh_signs() end
 local landed = mp.add_timeout(0.3, function() jumped = false weigh_signs() end)
@@ -485,7 +498,7 @@ mp.register_event('playback-restart', function() if jumped then landed:kill() la
 mp.register_event('start-file', function() typeset = false end)
 function keep_apart(on)
 	-- The colors behind the glass are only needed where something can lie on it.
-	local colors = on and (glass.subs > 0 or glass.hold or ahead.now)
+	local colors = on and (glass.subs > 0 or glass.hold or glass.veil.x > 0)
 	if colors and not behind.on then behind.start() elseif not colors and behind.on and not glass.hold then behind.stop() end
 	if on == apart then return end
 	apart = on
@@ -494,6 +507,8 @@ function keep_apart(on)
 	else
 		mp.unobserve_property(signs)
 		sign, jumped, glass.signs, was_drawn = nil, false, false, false
+		lifted:kill()
+		motion.put(glass.veil, 0)
 	end
 	if on and p.blend and p.blend ~= 'no' then blended = p.blend set('blend-subtitles', 'no')
 	elseif not on and blended then set('blend-subtitles', blended) blended = nil end
@@ -727,7 +742,9 @@ local drawn = {hdmv_pgs_subtitle = true, dvd_subtitle = true, dvb_subtitle = tru
 local function weigh_subs()
 	local over = sub_track and sub_shown
 	styled = over and (sub_track.codec == 'ass' or drawn[sub_track.codec]) or false
+	local had = glass.subs > 0
 	glass.subs = not over and 0 or opt.move_subtitles and 1 or 2
+	if apart and had ~= (glass.subs > 0) then weigh_signs() end
 	-- Once there was a line, the ground stays the way it is for as long as something is on screen. Changing with each
 	-- line would flicker.
 	local now = over and (drawn[sub_track.codec] or sub_line)
