@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="screenshots/controls.png" alt="Aura's controls over a film: a full-width timeline and three glass panels with buttons below it" width="860">
+  <img src="screenshots/controls.jpg" alt="Aura's controls over a film: a full-width timeline and three glass panels with buttons below it" width="860">
 </p>
 
 > [!NOTE]
@@ -33,6 +33,7 @@ I like how much uosc can do and how [Smooth](https://github.com/fursonek/smooth)
 
 - **Glass that blurs the video.** A shader blurs what is behind each panel. Where it can't run, such as on HDR output or without `gpu-next`, the panels are see-through without the blur.
 - **Springs everywhere.** Panels rise a hair under the pointer and give way when you press them. You can make this stronger, slow it down, take the bounce out or turn it off.
+- **As smooth as your screen.** Panels move at 60, 144 or whatever your screen does, even over a 24 fps film. The film and its sound are left alone.
 - **Two timelines.** By default the timeline has a panel of its own. It can also sit in the middle pill, which widens when you point at it. With [thumbfast](https://github.com/po5/thumbfast) installed you get thumbnails on hover and while dragging.
 - **A pill for events.** Volume, seeking, pausing, speed and track changes show up in a small pill that leaves again by itself.
 - **Menus that grow out of what you clicked.** Tracks, chapters, playlist, profiles, picture, files and links, all in one panel. Start typing to search.
@@ -60,8 +61,8 @@ You need mpv 0.42 or newer.
 ## Usage
 
 <p align="center">
-  <img src="screenshots/menu.png" alt="The main menu above the menu button" width="49%">
-  <img src="screenshots/settings.png" alt="The Looks page of the settings" width="49%">
+  <img src="screenshots/menu.jpg" alt="The main menu above the menu button" width="49%">
+  <img src="screenshots/settings.jpg" alt="The Looks page of the settings" width="49%">
 </p>
 
 Move the pointer to the bottom of the window for the controls, or to the right edge for the volume. The top bar shows up in fullscreen and in windows without a border.
