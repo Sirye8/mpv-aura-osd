@@ -39,7 +39,7 @@ local function motion()
 		choice('Style', 'motion', 'Calm moves the same way without the bounce', {{'springy', 'Springy'}, {'calm', 'Calm'}, {'off', 'Off'}}),
 		choice('Speed', 'speed', nil, {{'relaxed', 'Relaxed'}, {'normal', 'Normal'}, {'snappy', 'Snappy'}}),
 		choice('Pointer effects', 'pointer', 'How much panels and icons move for the pointer', {{'off', 'Off'}, {'subtle', 'Subtle'}, {'full', 'Full'}}),
-		toggle('Draw on every refresh', 'display_sync', 'Smoother while a film plays, uses more of the GPU. From the next start'),
+		toggle('Full frame rate', 'full_frame_rate', 'Panels move at the rate of the screen while a film plays'),
 	}}
 end
 

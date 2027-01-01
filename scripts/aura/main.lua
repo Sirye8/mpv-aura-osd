@@ -24,11 +24,11 @@ local max, min, abs = math.max, math.min, math.abs
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
-local position
+local position, told_time
 
-local ticker, touch, frame, follow
+local ticker, touch, frame, follow, lively, between, nudge, set_clock
 local animating = false -- whether the last frame left something on its way
-local function due() return mp.get_time() - last_frame >= A.interval - 0.0006 end
+local function due() return mp.get_time() - last_frame >= A.interval end
 
 -- Nothing runs between a frame and the answer of mpv that it has taken it.
 local function replied()
@@ -62,7 +62,8 @@ function frame()
 	pending = true
 	follow()
 	pending = asked
-	motion.step(min(0.1, now - last))
+	-- A late frame holds things up for a moment, which looks better than a jump.
+	motion.step(min(A.fast and max(0.025, 1.6 * A.interval) or 0.1, now - last))
 	last, last_frame = now, now
 	if A.w <= 0 or not A.theme then return end
 
@@ -87,6 +88,7 @@ function frame()
 	menu.draw()
 
 	local shader, ass = glass.finish(), draw.finish()
+	local new = ass ~= sent_ass or shader and shader ~= sent_glass
 	if ass ~= sent_ass then
 		sent_ass = ass
 		send({name = 'osd-overlay', id = OVERLAY, format = ass == '' and 'none' or 'ass-events', data = ass, res_x = A.w, res_y = A.h, z = 2000})
@@ -96,10 +98,12 @@ function frame()
 		sent_glass = shader
 		send({'set', 'glsl-shader-opts', shader})
 	end
+	if new and between() then nudge() end
 	-- Things also move under a pointer that rests.
 	touch()
 	position = nil
 	animating = motion.any()
+	if animating then lively() end
 	if animating and busy == 0 then
 		if not ticker:is_enabled() then ticker:resume() end
 	elseif ticker:is_enabled() then
@@ -107,9 +111,9 @@ function frame()
 	end
 end
 
--- Asked for once in a frame, however many things show it.
+-- Asking means waiting until mpv has a moment, so while the timeline is there mpv tells us instead.
 function A.position()
-	position = position or mp.get_property_number('time-pos', 0)
+	position = position or told_time or mp.get_property_number('time-pos', 0)
 	return position
 end
 
@@ -118,7 +122,7 @@ ticker = mp.add_periodic_timer(0.004, function()
 	if due() then frame() end
 end)
 ticker:kill()
-A.interval = 1 / 60
+A.interval = 1 / 60 - 0.0006
 
 function A.request()
 	if busy > 0 then again = true return end
@@ -131,6 +135,46 @@ function A.request()
 			frame()
 		end
 	end)
+end
+
+--[[ The frame rate. While a film plays, mpv leaves the time between two pictures to the next
+picture, and what we draw waits for it: 24 times a second. Two things change that, and neither
+touches the sound or how the film is timed:
+- `video-timing-offset` is how early mpv starts on a picture. Nothing else is drawn from then on.
+- mpv holds back new overlays while its own messages wait for their turn. `show-progress` for the
+  bar makes them take it, and shows nothing as long as `osd-bar` is off. ]]
+
+local NUDGE = {name = 'show-progress', _flags = {'osd-bar'}}
+local offset -- what it was before us, while we have it at 0
+local alive = 0
+local rest
+function between()
+	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar
+end
+local function shown()
+	return bar.visible() or menu.visible() or volume.glass:visible() or top.title:visible() or top.buttons:visible() or motion.any()
+end
+-- Without waiting: mpv may be busy with a picture.
+local function lead(v) mp.command_native_async({'set', 'video-timing-offset', tostring(v)}, function() end) end
+local function calm_down()
+	rest:kill()
+	if offset and p.offset == 0 then lead(offset) end
+	offset = nil
+	set_clock()
+end
+rest = mp.add_periodic_timer(1, function()
+	if shown() then alive = mp.get_time() elseif mp.get_time() - alive > 1 then calm_down() end
+end)
+rest:kill()
+function nudge() send(NUDGE) end
+-- Someone is there, or something moves.
+function lively()
+	alive = mp.get_time()
+	if offset or not p.loaded or not between() then return end
+	offset = p.offset or 0.05
+	lead(0)
+	rest:resume()
+	set_clock()
 end
 
 --[[ Keeping up with playback: only as often as something on screen changes with it. ]]
@@ -149,7 +193,14 @@ clock = mp.add_periodic_timer(1, function()
 	A.request()
 end)
 clock:kill()
-local function set_clock()
+local following = false
+local function hear(_, v) told_time = v end
+function set_clock()
+	local want = bar.on or offset ~= nil
+	if following ~= want then
+		following, told_time = want, nil
+		if following then mp.observe_property('time-pos', 'number', hear) else mp.unobserve_property(hear) end
+	end
 	local every
 	if not p.pause and p.duration and A.w > 0 then
 		if bar.on then every = max(0.05, min(0.25, p.duration / A.w / p.speed))
@@ -165,19 +216,17 @@ end
 
 --[[ Looks and size ]]
 
+local windows = mp.get_property('platform') == 'windows'
 local function pace()
-	-- Between the frames of a film mpv only draws again when it is paused or synced to the display.
-	local hz = p.display_fps or 60
-	local fast = hz > 70 and (p.pause or (p.video_sync or ''):find('^display')) and true or false
-	local every
-	if fast then
-		-- On Windows a timer is either this short or comes 64 times a second, whatever is asked for.
-		every, A.interval = 0.001, 1 / min(240, hz)
-	elseif mp.get_property('platform') == 'windows' then
-		every, A.interval = 0.004, 0.008
-	else
-		every, A.interval = 0.004, 1 / 60
-	end
+	-- Whatever the screen does, from 24 times a second to 500. mpv tells us when the window goes to another one.
+	local hz = p.display_fps
+	hz = hz and hz >= 10 and min(hz, 1000) or 60
+	-- Otherwise mpv only draws together with the pictures of the film.
+	A.fast = p.pause or between() or (p.video_sync or ''):find('^display') ~= nil
+	-- A hair longer than a refresh: mpv makes a redraw that comes sooner wait for a whole one more.
+	A.interval = A.fast and 1 / hz + 0.0001 or max(1 / hz, 0.0074)
+	-- On Windows a timer is either this short or comes 64 times a second, whatever is asked for.
+	local every = windows and 0.001 or max(0.001, min(0.004, A.interval / 6))
 	if ticker.timeout ~= every then
 		local on = ticker:is_enabled()
 		ticker:kill()
@@ -341,6 +390,7 @@ mp.observe_property('mouse-pos', 'native', function(_, m)
 	moved_to = key
 	-- A mouse can report far more often than there are pictures; once for each of ours is enough.
 	moved = true
+	lively()
 	if busy > 0 then again = true elseif not ticker:is_enabled() then follow() end
 end)
 
@@ -365,6 +415,8 @@ watch('video-target-params', 'native', function(v) p.target = v measure() end)
 watch('video-params/rotate', 'number', function(v) p.rotate = v measure() end)
 watch('display-fps', 'number', function(v) p.display_fps = v pace() end)
 watch('video-sync', 'string', function(v) p.video_sync = v pace() end)
+watch('video-timing-offset', 'number', function(v) p.offset = v end)
+watch('osd-bar', 'bool', function(v) p.osd_bar = v pace() end)
 watch('duration', 'number', function(v) p.duration = v and v > 0 and v or nil set_clock() end)
 watch('chapter-list', 'native', function(v) p.chapters = v or {} end)
 watch('playlist-count', 'number', function(v) p.playlist_count = v or 0 end)
@@ -544,6 +596,8 @@ function A.apply()
 	measure()
 	reveal()
 	make_room()
+	if not opt.full_frame_rate then calm_down() end
+	pace()
 	mp.set_property('osd-bar', opt.event_pill and 'no' or osd_bar)
 	if right ~= opt.right_click_menu then
 		right = opt.right_click_menu
@@ -559,6 +613,5 @@ watch('profile-list', 'native', function(v)
 	for n in pairs(names) do if names[n .. '-no'] then A.has_profiles = true end end
 end)
 A.apply()
-if opt.display_sync and mp.get_property('video-sync') == 'audio' then mp.set_property('video-sync', 'display-resample') end
 if opt.click_to_pause then mp.commandv('keybind', 'MBTN_LEFT', 'script-binding ' .. A.name .. '/click') end
 A.request()

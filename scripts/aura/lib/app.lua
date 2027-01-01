@@ -16,7 +16,7 @@ local A = {
 		event_pill = true, event_pill_position = 'top', event_duration = 1.4, move_subtitles = true, title_on_load = true, tooltips = true, click_to_pause = false, right_click_menu = true,
 		search_as_you_type = true, menu_from_input_conf = false, open_folder = '~/', show_hidden = false,
 		duration = 'remaining', volume_step = 1, speed_step = 0.1, timeline_step = 5,
-		chapter_ranges = 'openings:30abf9,endings:30abf9,intros:3fd0b6,outros:3fd0b6', display_sync = false,
+		chapter_ranges = 'openings:30abf9,endings:30abf9,intros:3fd0b6,outros:3fd0b6', full_frame_rate = true,
 		-- Streaming and subtitles
 		qualities = '4320,2160,1440,1080,720,480,360,240,144', subtitle_languages = '', opensubtitles_key = '',
 	},
