@@ -9,6 +9,7 @@ local bar = require('ui/bar')
 local volume = require('ui/volume')
 local top = require('ui/top')
 local menu = require('ui/menu')
+local others = require('lib/others')
 local M = {}
 local show, width, up, swap, pop = motion.new(0), motion.new(0), motion.new(0), motion.new(1), motion.new(0)
 local now, before
@@ -101,8 +102,10 @@ function M.say(kind, key, duration, ...)
 	timer:kill()
 	timer.timeout = duration or A.opt.event_duration
 	timer:resume()
+	others.look()
 	A.request()
 end
+function M.visible() return show.x > 0.01 end
 
 function M.hide()
 	timer:kill()
@@ -117,6 +120,10 @@ function M.draw()
 	-- Next to the bar or the title while they are there.
 	local low = A.opt.event_pill_position == 'bottom'
 	local lift = low and (bar.on and A.h - bar.top + 10 * s or 22 * s) or (top.buttons.on and 66 * s or 18 * s)
+	local top_y = low and A.h - lift - h or lift
+	local free = others.below((A.w - w) / 2, top_y, w, h, low)
+	-- Rather on top of it than off the screen.
+	if free ~= top_y and free > 14 * s and free + h < A.h - 14 * s then lift = low and A.h - free - h or free end
 	if up.to ~= lift then
 		if v < 0.1 then motion.put(up, lift) else motion.go(up, lift, 'panel', 0.1) end
 	end

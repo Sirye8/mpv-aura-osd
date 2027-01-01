@@ -11,12 +11,14 @@ local draw = require('lib/draw')
 local glass = require('lib/glass')
 local text = require('lib/text')
 local icons = require('lib/icons')
+local others = require('lib/others')
 local bar = require('ui/bar')
 local M = {on = false}
 local max, min, floor, abs = math.max, math.min, math.floor, math.abs
 
 local show, W, H, slide, press = motion.new(0), motion.new(0), motion.new(0), motion.new(0), motion.new(0)
 local side = motion.new(0) -- where it stands when it came from a button
+local aside = motion.new(0) -- how far it steps aside for a panel of another script
 local stack, leaving, way = {}, nil, 1
 local from = {kind = 'pill'}
 local bound = {}
@@ -311,6 +313,7 @@ function M.open(data, where)
 	settle(stack[1], from.kind ~= 'pill')
 	motion.go(show, 1, 'near', 0.002)
 	bind()
+	others.look()
 	if stack[1].typing then ime(true) end
 	if A.menu_changed then A.menu_changed() end
 	A.request()
@@ -828,8 +831,12 @@ function M.draw()
 		ox, x = A.w / 2, (A.w - w) / 2
 		if A.opt.event_pill_position == 'bottom' then oy, y = low, low - h else oy, y = 18 * s, 18 * s end
 	end
-	x = floor(max(14 * s, min(A.w - 14 * s - w, x)) + 0.5)
-	y = floor(max(14 * s, y) + 0.5)
+	x, y = max(14 * s, min(A.w - 14 * s - w, x)), max(14 * s, y)
+	local off = others.beside(x, y, w, h) - x
+	if aside.to ~= off then
+		if v < 0.1 then motion.put(aside, off) else motion.go(aside, off, 'panel', 0.2) end
+	end
+	x, y, ox = floor(x + aside.x + 0.5), floor(y + 0.5), ox + aside.x
 	M.box = {x, y, x + w, y + h}
 	local k, alpha = v < 1 and 0.35 + 0.65 * v or 1 + 0.25 * (v - 1), min(1, v * 1.7)
 	draw.place(ox, oy, k, 0, 0, alpha)

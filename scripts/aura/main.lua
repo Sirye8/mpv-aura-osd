@@ -10,6 +10,7 @@ local bar = require('ui/bar')
 local volume = require('ui/volume')
 local top = require('ui/top')
 local pill = require('ui/pill')
+local others = require('lib/others')
 local tip = require('ui/tip')
 local timeline = require('ui/timeline')
 local menu = require('ui/menu')
@@ -45,6 +46,7 @@ local function sharp(on)
 end
 
 local ticker, touch, frame, follow, lively, between, nudge, set_clock
+local light, heavy = 1 / 60, 1 / 60 -- seconds between frames that leave the glass alone, and that move it
 local animating = false -- whether the last frame left something on its way
 local windows = mp.get_property('platform') == 'windows'
 local arm
@@ -70,6 +72,21 @@ end
 local function progress_wanted()
 	local o = opt.progress
 	return o == 'always' or (o == 'windowed' and not p.fullscreen) or (o == 'fullscreen' and p.fullscreen)
+end
+
+-- Someone who writes all options of the shaders can undo our last ones, and glass would stay where nothing is.
+-- Only looked at while things rest, since each frame changes them.
+local guarding = false
+local function glass_changed(_, now)
+	if busy > 0 or not now or not sent_glass then return end
+	for k, v in sent_glass:gmatch('(aura_%w+)=([^,]+)') do
+		if now[k] ~= v then sent_glass = nil A.request() return end
+	end
+end
+local function guard(on)
+	if on == guarding then return end
+	guarding = on
+	if on then mp.observe_property('glsl-shader-opts', 'native', glass_changed) else mp.unobserve_property(glass_changed) end
 end
 
 function frame()
@@ -114,9 +131,12 @@ function frame()
 		send({name = 'osd-overlay', id = OVERLAY, format = ass == '' and 'none' or 'ass-events', data = ass, res_x = A.w, res_y = A.h, z = 2000})
 	end
 	-- After the rest: this waits for the next picture, and what comes behind it would miss that one.
+	A.interval = light
 	if shader and shader ~= sent_glass then
+		A.interval = heavy
 		sent_glass = shader
-		send({'set', 'glsl-shader-opts', shader})
+		-- Only ours: other scripts have shaders with options as well.
+		send({'change-list', 'glsl-shader-opts', 'add', shader})
 	end
 	if new and between() then nudge() end
 	-- Things also move under a pointer that rests.
@@ -130,6 +150,7 @@ function frame()
 		ticker:kill()
 	end
 	if not animating then sharp(false) end
+	guard(not animating and sent_glass ~= nil)
 end
 
 -- Asking means waiting until mpv has a moment, so while the timeline is there mpv tells us instead.
@@ -176,10 +197,12 @@ touches the sound or how the film is timed:
 
 local NUDGE = {name = 'show-progress', _flags = {'osd-bar'}}
 local offset -- what it was before us, while we have it at 0
+-- Another script may have it at 0 for the same reason, which is not what to go back to.
+local own_offset = mp.get_property_number('video-timing-offset', 0.05)
 local alive = 0
 local rest
 function between()
-	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar
+	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar and not p.repeated
 end
 local function shown()
 	return bar.visible() or menu.visible() or volume.glass:visible() or top.title:visible() or top.buttons:visible() or motion.any()
@@ -204,7 +227,7 @@ function nudge() send(NUDGE) end
 function lively()
 	alive = mp.get_time()
 	if offset or not p.loaded or not between() then return end
-	offset = p.offset or 0.05
+	offset = own_offset
 	lead(0)
 	rest:resume()
 	set_clock()
@@ -255,8 +278,17 @@ local function pace()
 	hz = hz and hz >= 10 and min(hz, 1000) or 60
 	-- Otherwise mpv only draws together with the pictures of the film.
 	A.fast = p.pause or between() or (p.video_sync or ''):find('^display') ~= nil
+	-- Another script can have mpv repeat the pictures of the film, as Rich Presence does while its panel is open.
+	-- We move along with those, as both ways at once are too much.
+	local every = hz
+	if p.repeated and not p.pause then every, A.fast = min(hz, p.repeated), true end
 	-- A hair longer than a refresh: mpv makes a redraw that comes sooner wait for a whole one more.
-	A.interval = A.fast and 1 / hz + 0.0001 or max(1 / hz, 0.0074)
+	light = A.fast and 1 / every + 0.0001 or max(1 / hz, 0.0074)
+	heavy = light
+	A.interval = light
+	-- Its glass is made again for each picture too, so ours leaves some of the time to it.
+	if p.repeated and not p.pause then heavy = max(heavy, 2 / hz + 0.0001) end
+	if p.repeated and offset then calm_down() end
 end
 
 local function dress()
@@ -296,19 +328,27 @@ local function bind(on)
 	if on then mp.enable_key_bindings('aura_glass', 'allow-hide-cursor') else mp.disable_key_bindings('aura_glass') end
 end
 
+others.need = function() return menu.visible() or pill.visible() end
+
 -- Text subtitles go above the bar while it is there. Those with a layout of their own stay where they were put.
-local raised = 0
+local raised, covered = 0, 0
 local lifted = false
 local function make_room()
 	local h = bar.on and A.h > 0 and (A.h - bar.top) / A.h or 0
-	if h == raised then return end
+	local above = top.title.on and A.h > 0 and 54 * A.s / A.h or 0
+	if h == raised and above == covered then return end
+	covered = above
+	if h == raised then
+		mp.set_property_native('user-data/osc/margins', {l = 0, r = 0, t = above, b = h})
+		return
+	end
 	raised = h
 	if lifted or (opt.move_subtitles and mp.get_property('sub-align-y') == 'bottom') then
 		local by = opt.move_subtitles and math.floor(h * 720 + 0.5) or 0
 		lifted = by ~= 0
 		mp.set_property_number('sub-margin-y-offset', by)
 	end
-	mp.set_property_native('user-data/osc/margins', {l = 0, r = 0, t = 0, b = h})
+	mp.set_property_native('user-data/osc/margins', {l = 0, r = 0, t = above, b = h})
 end
 
 local function reveal()
@@ -328,10 +368,10 @@ local function reveal()
 		bar.set(has and bottom or false, x)
 		if bar.on then cache() end
 		set_clock()
-		make_room()
 	end
 	volume.set(has and side or false)
 	top.set(above or false, x)
+	make_room()
 	bar.point(x, y)
 	volume.point(x, y)
 	top.point(x, y)
@@ -438,8 +478,19 @@ watch('current-vo', 'string', function(v) p.vo = v measure() end)
 watch('video-target-params', 'native', function(v) p.target = v measure() end)
 watch('video-params/rotate', 'number', function(v) p.rotate = v measure() end)
 watch('display-fps', 'number', function(v) p.display_fps = v pace() end)
+watch('vf', 'native', function(v)
+	p.repeated = nil
+	for _, f in ipairs(v or {}) do
+		local rate = f.enabled ~= false and f.name == 'lavfi' and tonumber(((f.params or {}).graph or ''):match('^fps=(%d+%.?%d*)'))
+		if rate and (f.label == 'rich-presence-pace' or rate > 40) then p.repeated = rate end
+	end
+	pace()
+end)
 watch('video-sync', 'string', function(v) p.video_sync = v pace() end)
-watch('video-timing-offset', 'number', function(v) p.offset = v end)
+watch('video-timing-offset', 'number', function(v)
+	p.offset = v
+	if v and v ~= 0 then own_offset = v end
+end)
 watch('osd-bar', 'bool', function(v) p.osd_bar = v pace() end)
 watch('duration', 'number', function(v) p.duration = v and v > 0 and v or nil set_clock() end)
 watch('chapter-list', 'native', function(v) p.chapters = v or {} end)
