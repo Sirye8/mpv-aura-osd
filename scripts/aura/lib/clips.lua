@@ -148,7 +148,8 @@ local function run(args, path, done)
 end
 local function add(args, list) for _, a in ipairs(list) do args[#args + 1] = a end return args end
 
-local function small() return utils.join_path(store.dir(), 'clip.bgra') end
+-- Small pictures for the cards. Each window has its own, or one would show those of another.
+local function small(name) return utils.join_path(store.dir(), (name or 'clip') .. '-' .. utils.getpid() .. '.bgra') end
 
 local function filters()
 	local o, f = A.opt, {}
@@ -217,6 +218,7 @@ end
 
 -- Nothing half done stays behind when mpv is closed. Windows needs a moment before the file can go.
 mp.register_event('shutdown', function()
+	for _, name in ipairs({'clip', 'shot1', 'shot2'}) do os.remove(small(name)) end
 	if not M.job then return end
 	mp.abort_async_command(M.job)
 	local till = mp.get_time() + 0.5
@@ -266,7 +268,7 @@ function M.screenshot(path)
 	path = mp.command_native({'normalize-path', path}) or path
 	-- A new name each time, or the old picture would stay.
 	shots = shots % 2 + 1
-	local seen = utils.join_path(store.dir(), 'shot' .. shots .. '.bgra')
+	local seen = small('shot' .. shots)
 	local ok, good = false, false
 	if store.allowed() then ok, good = pcall(picture.take, seen, 'subtitles') end
 	M.done(path, ok and good and seen or nil, true)
