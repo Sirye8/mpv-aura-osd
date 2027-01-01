@@ -22,21 +22,23 @@ local function speed_label(v) return (string.format('%.2f', v):gsub('0+$', ''):g
 M.speed_label = speed_label
 local function step_volume(way) A.run('no-osd', 'add', 'volume', way * A.opt.volume_step) end
 
+local function open(name) return function(from) A.menu(name, from) end end
+
 -- What each name in the options stands for. `keep` says what stays longest when there is little room.
 local make = {
-	['menu'] = function() return {icon = 'menu', tip = 'Menu', keep = 5, action = function() A.command('select/menu') end} end,
+	['menu'] = function() return {icon = 'menu', tip = 'Menu', keep = 5, action = open('menu')} end,
 	['subtitles'] = function()
 		local n, on = tracks('sub')
-		return {icon = 'subtitles', tip = n > 0 and 'Subtitles' or 'No subtitles', off = not on, keep = 8, action = function() if n > 0 then A.command('select/select-sid') end end,
+		return {icon = 'subtitles', tip = n > 0 and 'Subtitles' or 'No subtitles', off = not on, keep = 8, action = open('subtitles'),
 			wheel = function(way) A.run('cycle', 'sub', way > 0 and 'up' or 'down') end}
 	end,
 	['audio'] = function()
 		local n, on = tracks('audio')
-		return {icon = 'audio', tip = n > 0 and 'Audio' or 'No audio', off = not on, keep = 7, action = function() if n > 0 then A.command('select/select-aid') end end,
+		return {icon = 'audio', tip = n > 0 and 'Audio' or 'No audio', off = not on, keep = 7, action = open('audio'),
 			wheel = function(way) A.run('cycle', 'audio', way > 0 and 'up' or 'down') end}
 	end,
 	['video'] = function()
-		return tracks('video') > 1 and {icon = 'video', tip = 'Video tracks', keep = 2, action = function() A.command('select/select-vid') end} or nil
+		return tracks('video') > 1 and {icon = 'video', tip = 'Video tracks', keep = 2, action = open('video')} or nil
 	end,
 	['previous-chapter'] = function()
 		return #A.p.chapters > 0 and {icon = 'chevron_left', tip = 'Previous chapter', keep = 3, action = function() A.run('no-osd', 'add', 'chapter', -1) end} or nil
@@ -45,13 +47,13 @@ local make = {
 		return #A.p.chapters > 0 and {icon = 'chevron_right', tip = 'Next chapter', keep = 3, action = function() A.run('no-osd', 'add', 'chapter', 1) end} or nil
 	end,
 	['chapters'] = function()
-		return #A.p.chapters > 0 and {icon = 'chapters', tip = 'Chapters', keep = 4, action = function() A.command('select/select-chapter') end} or nil
+		return #A.p.chapters > 0 and {icon = 'chapters', tip = 'Chapters', keep = 4, action = open('chapters')} or nil
 	end,
 	['previous'] = function()
-		return {icon = 'previous', tip = 'Previous file', off = A.p.playlist_count < 2, keep = 9, action = function() A.run('playlist-prev') end, wheel = step_volume}
+		return {icon = 'previous', tip = 'Previous file', keep = 9, action = function() A.act('prev') end, wheel = step_volume}
 	end,
 	['next'] = function()
-		return {icon = 'next', tip = 'Next file', off = A.p.playlist_count < 2, keep = 9, action = function() A.run('playlist-next') end, wheel = step_volume}
+		return {icon = 'next', tip = 'Next file', keep = 9, action = function() A.act('next') end, wheel = step_volume}
 	end,
 	['play-pause'] = function()
 		return {icon = A.p.pause and 'play' or 'pause', tip = A.p.pause and 'Play' or 'Pause', solid = true, width = 46, keep = 10, action = function() A.run('cycle', 'pause') end, wheel = step_volume}
@@ -67,10 +69,15 @@ local make = {
 	['loop-file'] = function()
 		return {icon = 'loop_file', tip = 'Loop file', active = A.p.loop_file, keep = 2, action = function() A.run('no-osd', 'cycle-values', 'loop-file', 'inf', 'no') end}
 	end,
-	['shuffle'] = function() return {icon = 'shuffle', tip = 'Shuffle playlist', keep = 1, action = function() A.run('playlist-shuffle') end} end,
+	['shuffle'] = function() return {icon = 'shuffle', tip = 'Shuffle', active = A.shuffle, keep = 1, action = function() A.act('shuffle') end} end,
 	['playlist'] = function()
-		return {icon = 'playlist', tip = A.p.playlist_count > 1 and 'Playlist (' .. A.p.playlist_count .. ')' or 'Playlist', keep = 6, action = function() A.command('select/select-playlist') end}
+		return {icon = 'playlist', tip = A.p.playlist_count > 1 and 'Playlist (' .. A.p.playlist_count .. ')' or 'Playlist', keep = 6, action = open('playlist')}
 	end,
+	['profiles'] = function() return A.has_profiles and {icon = 'profiles', tip = 'Profiles', keep = 5, action = open('profiles')} or nil end,
+	['quality'] = function() return A.p.network and {icon = 'quality', tip = 'Stream quality', keep = 5, action = open('stream-quality')} or nil end,
+	['open-file'] = function() return {icon = 'open', tip = 'Open a file', keep = 4, action = open('open-file')} end,
+	['search'] = function() return {icon = 'search', tip = 'Keys and commands', keep = 2, action = open('keybinds')} end,
+	['settings'] = function() return {icon = 'settings', tip = 'Settings', keep = 4, action = open('settings')} end,
 	['fullscreen'] = function()
 		return {icon = A.p.fullscreen and 'fullscreen_exit' or 'fullscreen', tip = A.p.fullscreen and 'Leave fullscreen' or 'Fullscreen', keep = 9, action = function() A.run('cycle', 'fullscreen') end}
 	end,
@@ -79,7 +86,9 @@ local make = {
 local function build(list, side)
 	local out, w = {}, 0
 	for name in list:gmatch('[^,%s]+') do
+		name = name:gsub('^button:', '')
 		local b = make[name] and make[name]()
+		if not b and A.buttons[name] then b = A.buttons[name]() end
 		if b then
 			b.id, b.w = side .. name, (b.width or 38) * A.s
 			out[#out + 1] = b

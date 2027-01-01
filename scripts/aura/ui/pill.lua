@@ -8,6 +8,7 @@ local text = require('lib/text')
 local bar = require('ui/bar')
 local volume = require('ui/volume')
 local top = require('ui/top')
+local menu = require('ui/menu')
 local M = {}
 local show, width, up, swap, pop = motion.new(0), motion.new(0), motion.new(0), motion.new(1), motion.new(0)
 local now, before
@@ -120,6 +121,9 @@ function M.draw()
 		if v < 0.1 then motion.put(up, lift) else motion.go(up, lift, 'panel', 0.1) end
 	end
 	local x, y = (A.w - w) / 2, low and A.h - up.x - h or up.x
+	-- Words on one glass would show through the other.
+	local b = menu.visible() and menu.box
+	if b and x < b[3] and x + w > b[1] and y < b[4] + 8 * s and y + h > b[2] - 8 * s then return end
 	local cx, cy, dy = x + w / 2, y + h / 2, (1 - v) * (up.x + h + 14 * s) * (low and 1 or -1)
 	local k = v < 1 and 0.4 + 0.6 * v or 1 + 0.5 * (v - 1)
 	draw.place(cx, cy, k, 0, dy)

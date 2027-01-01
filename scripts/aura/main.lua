@@ -12,6 +12,9 @@ local top = require('ui/top')
 local pill = require('ui/pill')
 local tip = require('ui/tip')
 local timeline = require('ui/timeline')
+local menu = require('ui/menu')
+local config = require('lib/config')
+local api = require('api')
 local utils = require('mp.utils')
 local p, opt = A.p, A.opt
 local max, min, abs = math.max, math.min, math.abs
@@ -58,11 +61,13 @@ local function frame()
 			draw.box(0, A.h - size, A.w * mp.get_property_number('time-pos', 0) / p.duration, A.h, 0, A.theme.accent, 1)
 		end
 	end
+	menu.under()
 	volume.draw()
 	top.draw()
 	bar.draw()
 	pill.draw()
 	tip.draw()
+	menu.draw()
 
 	local shader, ass = glass.finish(), draw.finish()
 	if ass ~= sent_ass then
@@ -194,12 +199,15 @@ end
 
 -- Text subtitles go above the bar while it is there. Those with a layout of their own stay where they were put.
 local raised = 0
+local lifted = false
 local function make_room()
 	local h = bar.on and A.h > 0 and (A.h - bar.top) / A.h or 0
 	if h == raised then return end
 	raised = h
-	if opt.move_subtitles and mp.get_property('sub-align-y') == 'bottom' then
-		mp.set_property_number('sub-margin-y-offset', math.floor(h * 720 + 0.5))
+	if lifted or (opt.move_subtitles and mp.get_property('sub-align-y') == 'bottom') then
+		local by = opt.move_subtitles and math.floor(h * 720 + 0.5) or 0
+		lifted = by ~= 0
+		mp.set_property_number('sub-margin-y-offset', by)
 	end
 	mp.set_property_native('user-data/osc/margins', {l = 0, r = 0, t = 0, b = h})
 end
@@ -209,10 +217,14 @@ local function reveal()
 	local s = A.s
 	local function near(shown, distance) return on and distance <= (shown and opt.proximity_out or opt.proximity_in) * s end
 	local has = p.loaded and not p.image
-	local bottom = A.pinned or (held and held.zone.timeline) or (held and bar.on) or near(bar.on, bar.top - y)
+	local busy_menu, off = menu.on, A.disabled
+	local bottom = menu.with_bar() or (not busy_menu or menu.at ~= 'pointer') and A.pinned or (held and held.zone.timeline) or (held and bar.on) or near(bar.on, bar.top - y)
+	if (busy_menu and menu.at == 'pointer') or off.controls then bottom = false end
 	local vx, vy, _, vh = volume.area()
 	local side = volume.fits() and (A.pinned or (held and volume.glass.on) or near(volume.glass.on, max(vx - x, vy - y, y - vy - vh)))
 	local above = top.wanted() and (A.pinned or near(top.buttons.on, y - 56 * s))
+	if busy_menu or off.volume then side = false end
+	if busy_menu or off.top_bar then above = false end
 	if bar.on ~= (has and bottom or false) then
 		bar.set(has and bottom or false, x)
 		if bar.on then cache() end
@@ -226,11 +238,18 @@ local function reveal()
 	top.point(x, y)
 end
 
+local moving = false
 local function hover(z)
 	local x, y = A.mouse.x, A.mouse.y
 	local was = A.over
 	A.over = z
 	bind(z ~= nil)
+	if menu.on then
+		-- A menu that opens under a resting pointer leaves the choice to the keys.
+		if z and z.hover and (moving or menu.pointing) and (not was or was.id ~= z.id) then z.hover() end
+		tip.hide()
+		return
+	end
 	if z and z.timeline then
 		timeline.hover(x, y, z.top)
 	elseif z and z.tip and z.piece.on then
@@ -286,13 +305,15 @@ mp.observe_property('mouse-pos', 'native', function(_, m)
 	local key = m.x .. ',' .. m.y .. tostring(m.hover)
 	if key == moved_to then return end
 	moved_to = key
+	moving = true
 	point()
+	moving = false
 end)
 
 --[[ The player ]]
 
 local quiet = 0 -- until then, changes come from loading a file and not from a person
-local function calm() return p.loaded and mp.get_time() > quiet end
+local function calm() return p.loaded and mp.get_time() > quiet and not menu.on end
 -- What the pill says does not have to be written in the corner as well.
 local function instead_of_osd() if opt.event_pill then mp.osd_message('', 0) end end
 
@@ -368,7 +389,13 @@ local function weigh_subs()
 		A.request()
 	else motion.put(glass.dense, to) end
 end
-mp.observe_property('sub-text', 'string', function(_, v) sub_line = v ~= nil and v ~= '' weigh_subs() end)
+mp.observe_property('sub-text', 'string', function(_, v)
+	sub_line = v ~= nil and v ~= ''
+	local long = 0
+	if sub_line then for l in v:gmatch('[^\n]+') do long = max(long, #l:gsub('[\128-\191]', '')) end end
+	glass.line = sub_line and long * 0.021 * mp.get_property_number('sub-scale', 1) + 0.06 or 9
+	weigh_subs()
+end)
 mp.observe_property('sub-visibility', 'bool', function(_, v) sub_shown = v weigh_subs() end)
 
 local langs = {}
@@ -458,7 +485,6 @@ end)
 
 --[[ Commands ]]
 
-mp.add_key_binding(nil, 'toggle-ui', function() A.pinned = not A.pinned reveal() A.request() end)
 mp.add_key_binding(nil, 'flash-title', function() pill.say('message', 'title', 2.6, 'play', p.title or '') end)
 mp.register_script_message('say', function(text, icon) pill.say('message', 'say' .. text, 2, icon ~= '' and require('lib/icons')[icon or ''] and icon or nil, text) end)
 
@@ -473,10 +499,32 @@ end, {complex = true})
 
 --[[ Start ]]
 
-options.read_options(opt, 'aura', function() dress() pace() measure() reveal() end)
-dress()
-pace()
-if opt.event_pill then mp.set_property('osd-bar', 'no') end
+A.reveal = reveal
+function A.menu_changed() reveal() point() end
+local osd_bar = mp.get_property('osd-bar')
+local right
+function A.apply()
+	dress()
+	pace()
+	raised = nil
+	measure()
+	reveal()
+	make_room()
+	mp.set_property('osd-bar', opt.event_pill and 'no' or osd_bar)
+	if right ~= opt.right_click_menu then
+		right = opt.right_click_menu
+		api.right_click(right)
+	end
+end
+config.remember()
+options.read_options(opt, 'aura', A.apply)
+watch('profile-list', 'native', function(v)
+	local names = {}
+	A.has_profiles = false
+	for _, x in ipairs(v or {}) do names[x.name] = true end
+	for n in pairs(names) do if names[n .. '-no'] then A.has_profiles = true end end
+end)
+A.apply()
 if opt.display_sync and mp.get_property('video-sync') == 'audio' then mp.set_property('video-sync', 'display-resample') end
 if opt.click_to_pause then mp.commandv('keybind', 'MBTN_LEFT', 'script-binding ' .. A.name .. '/click') end
 A.request()

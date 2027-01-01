@@ -3,7 +3,8 @@
 local mp = require('mp')
 local draw = require('lib/draw')
 -- `subs`: 0 without subtitles on top of the picture, 1 when they move out of the way of the bar, 2 when they stay.
-local M = {live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0)}
+-- `line`: about how wide the line on screen is, in heights of the picture.
+local M = {line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0)}
 local MAX = 10 -- as in tools/make-shader.py
 local panes, count = {}, 0
 local path = mp.get_script_directory() .. '/shaders/aura-glass.glsl'
@@ -11,6 +12,7 @@ local format, max, min = string.format, math.max, math.min
 local video = {0, 0, 0, 0}
 local theirs = {} -- shader options that are not ours
 local palette, scale
+local used = false
 
 for i, v in pairs(mp.get_property_native('glsl-shader-opts') or {}) do
 	if not tostring(i):find('^aura_') then theirs[#theirs + 1] = i .. '=' .. v end
@@ -68,8 +70,12 @@ function M.pane(x, y, w, h, r, o, over)
 		panes[count + 1] = format('aura_x%d=%.2f,aura_y%d=%.2f,aura_w%d=%.2f,aura_h%d=%.2f,aura_r%d=%.2f,aura_o%d=%.3f',
 			count, x0 - video[1], count, y0 - video[2], count, x1 - x0, count, y1 - y0, count, r, count, o)
 		count = count + 1
+		-- A lot of text needs a calmer ground than a few icons.
+		if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
 		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
-		local dense = M.subs > 0 and (over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
+		-- Lines stand in the middle; what is beside one stays as clear as it is.
+		local mid, half = (video[1] + video[3]) / 2, M.line * (video[4] - video[2]) / 2
+		local dense = M.subs > 0 and x1 > mid - half and x0 < mid + half and (over == 'menu' and 0.6 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
 		-- They are nearly always at the bottom; what is higher up stays as clear as it is.
 		if dense > 0.004 and y1 > video[2] + (video[4] - video[2]) * 0.7 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
 		if x0 >= video[1] - 0.5 and y0 >= video[2] - 0.5 and x1 <= video[3] + 0.5 and y1 <= video[4] + 0.5 then return end
@@ -81,7 +87,9 @@ end
 
 -- The options for the shader, or nil where there is none.
 function M.finish()
-	if not M.live then return nil end
+	-- The shader stays in the list, so it has to be told to rest.
+	if not M.live then return used and (#theirs > 0 and table.concat(theirs, ',') .. ',' or '') .. 'aura_n=0' or nil end
+	used = true
 	for i = #panes, count + 1, -1 do panes[i] = nil end
 	local t, b = palette.tint[1], palette.tint[2]
 	local s = format('aura_n=%d', count)

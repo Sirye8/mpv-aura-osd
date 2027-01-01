@@ -1,7 +1,7 @@
 -- What every part shares: options, the state of the player, the window, the pointer, and a way to ask for a redraw.
 local mp = require('mp')
 local A = {
-	name = mp.get_script_name(),
+	name = mp.get_script_name(), version = '1.0',
 	opt = {
 		-- Looks
 		theme = 'dark', accent = 'violet', glass = 'live', glass_strength = 0.3, shadow = 1, font = 'Aura Inter',
@@ -9,20 +9,24 @@ local A = {
 		-- Motion
 		motion = 'springy', speed = 'snappy', pointer = 'subtle',
 		-- Layout
-		timeline = 'island', left = 'menu,subtitles,audio,previous-chapter,next-chapter', pill = 'previous,play-pause,next',
-		right = 'speed,loop-playlist,loop-file,playlist,fullscreen', volume = 'right', top_bar = 'no-border',
+		timeline = 'island', left = 'menu,subtitles,audio,profiles,previous-chapter,next-chapter', pill = 'previous,play-pause,next',
+		right = 'speed,quality,loop-playlist,loop-file,playlist,settings,fullscreen', volume = 'right', top_bar = 'no-border',
 		progress = 'windowed', progress_size = 2, proximity_in = 75, proximity_out = 150,
 		-- Behaviour
-		event_pill = true, event_pill_position = 'top', event_duration = 1.4, move_subtitles = true, title_on_load = true, tooltips = true, click_to_pause = false,
+		event_pill = true, event_pill_position = 'top', event_duration = 1.4, move_subtitles = true, title_on_load = true, tooltips = true, click_to_pause = false, right_click_menu = true,
+		search_as_you_type = true, menu_from_input_conf = false, open_folder = '~/', show_hidden = false,
 		duration = 'remaining', volume_step = 1, speed_step = 0.1, timeline_step = 5,
 		chapter_ranges = 'openings:30abf9,endings:30abf9,intros:3fd0b6,outros:3fd0b6', display_sync = false,
+		-- Streaming and subtitles
+		qualities = '4320,2160,1440,1080,720,480,360,240,144', subtitle_languages = '', opensubtitles_key = '',
 	},
 	p = {pause = false, volume = 100, volume_max = 130, mute = false, speed = 1, chapters = {}, dims = {}, tracks = {}, playlist_count = 0},
 	w = 0, h = 0, s = 1,
 	mouse = {x = -1, y = -1, hover = false},
-	zones = {}, pinned = false,
+	zones = {}, pinned = false, disabled = {},
 	theme = nil,
 	thumb = {disabled = true},
+	buttons = {}, -- made by other scripts
 }
 
 -- Adds a place that answers to the pointer. Coordinates go through the transform of `draw`.

@@ -131,7 +131,7 @@ function M:button(spec, x, cy, h)
 		release = function(_, _, inside)
 			motion.go(b.press, 0, 'bounce')
 			self:push(false)
-			if inside and spec.action then spec.action() end
+			if inside and spec.action then spec.action({kind = 'button', x = cx}) end
 		end,
 		wheel = spec.wheel,
 	}, x, cy - h / 2, x + w, cy + h / 2)
