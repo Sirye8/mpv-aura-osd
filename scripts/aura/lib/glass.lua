@@ -4,7 +4,7 @@ local mp = require('mp')
 local draw = require('lib/draw')
 -- `subs`: 0 without subtitles on top of the picture, 1 when they move out of the way of the bar, 2 when they stay.
 -- `line`: about how wide the line on screen is, in heights of the picture.
-local M = {blur = 1, bend = 0, fringe = 0, round = 1, glow = false, line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0)}
+local M = {blur = 1, bend = 0, fringe = 0, round = 1, glow = false, line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0), signs = require('lib/motion').new(0)}
 local MAX = 10 -- as in tools/make-shader.py
 local panes, count = {}, 0
 local path = mp.get_script_directory() .. '/shaders/aura-glass.glsl'
@@ -65,12 +65,15 @@ function M.pane(x, y, w, h, r, o, over)
 		count = count + 1
 		-- A lot of text needs a calmer ground than a few icons.
 		if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
+		-- Drawn signs can cover the whole picture, and this glass with it.
+		local signs = 0.86 * max(0, min(1, M.signs.x)) * o
+		if signs > 0.004 then draw.raw(x0, y0, x1, y1, r, palette.flat, signs) end
 		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
 		-- Lines stand in the middle; what is beside one stays as clear as it is.
 		local mid, half = (video[1] + video[3]) / 2, M.line * (video[4] - video[2]) / 2
 		local dense = M.subs > 0 and x1 > mid - half and x0 < mid + half and (over == 'menu' and 0.84 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
 		-- They are nearly always at the bottom; what is higher up stays as clear as it is.
-		if dense > 0.004 and y1 > video[2] + (video[4] - video[2]) * 0.7 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
+		if dense > signs and dense > 0.004 and y1 > video[2] + (video[4] - video[2]) * 0.7 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
 		if x0 >= video[1] - 0.5 and y0 >= video[2] - 0.5 and x1 <= video[3] + 0.5 and y1 <= video[4] + 0.5 then return end
 		by_hand(x0, y0, x1, y1, r, o, format('\\iclip(%d,%d,%d,%d)', video[1], video[2], video[3], video[4]))
 	else

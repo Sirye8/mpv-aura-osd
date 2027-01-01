@@ -367,10 +367,11 @@ others.need = function() return menu.visible() or pill.visible() or cards.any() 
 
 -- Subtitles go above the bar while it is there, with the same swing. Plain text has a margin for that. Lines with a
 -- style of their own and pictures of text only move with `sub-pos`, and only when mpv may touch them at all; `yes`
--- allows that without changing how they look.
+-- allows that without changing how they look. Changing that while a file plays makes mpv forget the lines it has
+-- already read, and signs made of hundreds of pieces fall apart. So it is only done before the subtitles are opened.
 local raised, covered = 0, 0
 local lift = motion.new(0)
-local margin, place, allowed_by = 0, nil, nil -- what we have set, and what was there before
+local margin, place = 0, nil -- what we have set, and what was there before
 local MARK = 0.0137 -- at the end of our places, to know them again in what mpv saved for a file
 local styled = false
 local function set(k, v) mp.command_native_async({'no-osd', 'set', k, tostring(v)}, function() end) end
@@ -379,29 +380,40 @@ function put_subs()
 	if abs(h - lift.to) < 0.002 then h = lift.to end
 	local by = not styled and h > 0 and math.floor(h * 720 + 0.5) or 0
 	if abs(by - margin) >= 2 or by ~= margin and h == lift.to then margin = by set('sub-margin-y-offset', by) end
-	if styled and h > 0.0005 then
+	if styled and h > 0.0005 and p.sub_override ~= 'no' and p.sub_override ~= false then
 		local top, bottom = max(0, p.dims.mt or 0), max(0, p.dims.mb or 0)
 		-- Measured on the picture, and a little less, as there is always some room below a line already.
 		local up = max(0, min(45, (h * A.h - bottom) / max(1, A.h - top - bottom) * 100 - 2))
-		if not place then
-			place = {base = p.sub_pos or 100}
-			if p.sub_override == 'no' or p.sub_override == false then allowed_by = 'no' set('sub-ass-override', 'yes') end
-		end
+		if not place then place = {base = p.sub_pos or 100} end
 		local to = math.floor((place.base - up) * 10) / 10 + MARK
 		if not place.now or abs(place.now - to) >= 0.25 or h == lift.to and place.now ~= to then place.now = to set('sub-pos', to) end
 	elseif place then
 		set('sub-pos', place.base)
-		if allowed_by then set('sub-ass-override', allowed_by) end
-		place, allowed_by = nil, nil
+		place = nil
 	end
 end
 -- With `blend-subtitles`, mpv puts a line on the glass with each new picture, and under it when it draws the same
 -- picture again. We do both in turn, so the glass around a line would flicker. They are kept off the picture while there
 -- is glass. mpv-rich-presence does the same, so whoever still has glass takes over when the other one is done.
 local apart, blended = false, nil
+-- Whether a sign with drawings is there. The text of one can be a megabyte, so it is only read while there is glass.
+local rest_of_sign = mp.add_timeout(0.5, function() motion.go(glass.signs, 0, 'fade', 0.004) A.request() end)
+rest_of_sign:kill()
+local function signs(_, s)
+	if s and s:find('\\p[1-9]') then
+		rest_of_sign:kill()
+		if glass.signs.to == 0 then motion.go(glass.signs, 1, 'fade', 0.004) A.request() end
+	elseif glass.signs.to ~= 0 and not rest_of_sign:is_enabled() then rest_of_sign:resume() end
+end
 function keep_apart(on)
 	if on == apart then return end
 	apart = on
+	if on then mp.observe_property('sub-text/ass', 'string', signs)
+	else
+		mp.unobserve_property(signs)
+		rest_of_sign:kill()
+		motion.put(glass.signs, 0)
+	end
 	if on and p.blend and p.blend ~= 'no' then blended = p.blend set('blend-subtitles', 'no')
 	elseif not on and blended then set('blend-subtitles', blended) blended = nil end
 end
@@ -650,7 +662,24 @@ mp.observe_property('sub-pos', 'number', function(_, v)
 	-- Somebody moved them while they are up: that is where they go back to.
 	if place then place.base, place.now = min(100, v + (place.base - (place.now or place.base))), nil A.request() end
 end)
-mp.observe_property('sub-ass-override', 'native', function(_, v) if not place then p.sub_override = v end end)
+local opening = false
+local function allow()
+	local v = mp.get_property('sub-ass-override')
+	if opening and opt.move_subtitles and v == 'no' then
+		A.subs_allowed = true
+		mp.set_property('sub-ass-override', 'yes')
+	end
+end
+mp.register_event('start-file', function() opening, A.subs_allowed = true, nil end)
+-- After the profiles that depend on the name of the file.
+mp.add_hook('on_preloaded', 90, allow)
+mp.observe_property('sub-ass-override', 'native', function(_, v)
+	p.sub_override = v
+	if v ~= 'yes' then A.subs_allowed = nil end
+	allow()
+end)
+-- Profiles that look at the picture come a little later. From then on a `no` is meant.
+mp.register_event('playback-restart', function() if opening then mp.add_timeout(0.5, function() opening = false end) end end)
 mp.observe_property('sub-visibility', 'bool', function(_, v) sub_shown = v weigh_subs() end)
 
 local langs = {}
