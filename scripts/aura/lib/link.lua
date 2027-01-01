@@ -34,11 +34,13 @@ function M.about()
 	if v and v.path == mp.get_property('path') then return v end
 end
 -- Files that are nobody's business: neither the web nor the history hears about them.
+-- It can be said here as well, for the file that is open.
 function M.private()
 	local v = M.about()
-	return v and v.private == true or false
+	return A.private == true or v and v.private == true or false
 end
 function M.allowed()
+	if A.private then return false end
 	if not M.on then return true end
 	local v = M.about()
 	return v ~= nil and v.allowed ~= false and v.private ~= true

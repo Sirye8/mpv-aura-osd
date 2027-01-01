@@ -204,6 +204,8 @@ local asked
 local function ask()
 	local path = mp.get_property('path')
 	if not path or asked == path or not A.p.duration or A.p.duration < 120 then return end
+	-- A private file is nobody's business. With mpv-rich-presence we hear about that a moment later, and ask again.
+	if not require('lib/link').allowed() then return end
 	local web = require('lib/web')
 	local id = M.video_id(path)
 	local function still(out) if mp.get_property('path') == path then add(out) end end

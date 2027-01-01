@@ -11,18 +11,15 @@ local KEEP, PICTURES = 300, 24
 local floor, max = math.floor, math.max
 
 local function db() return store.open('history') end
-local hidden = false -- this file is not to be remembered
 local since
 
 local function allowed()
 	local path = mp.get_property('path')
-	if not A.opt.history or hidden or not path or not store.allowed() then return end
+	if not A.opt.history or not path or not store.allowed() then return end
 	if link.on and not link.about() or link.private() then return end
 	if path == '-' or path:find('^%a+://') and not path:find('^https?://') then return end
 	return true
 end
-function M.forget_this(on) hidden = on end
-function M.hidden() return hidden end
 
 local function name_for(key)
 	local sum = 5381
@@ -69,7 +66,7 @@ local function save(leaving)
 		if i > KEEP then db():set(list[i].key, nil) end
 	end
 end
-mp.add_hook('on_unload', 50, function() save(true) hidden = false end)
+mp.add_hook('on_unload', 50, function() save(true) A.private = nil end)
 mp.register_event('file-loaded', function() since = mp.get_time() end)
 -- So that little is lost when the computer goes down.
 mp.add_periodic_timer(120, function() if A.p.loaded and not A.p.pause then save() end end)
@@ -78,6 +75,11 @@ function M.remove(key)
 	local p = M.picture(key)
 	if p then os.remove(p) end
 	db():set(key, nil)
+end
+-- For the file that is open, until it is closed.
+function M.private(on)
+	A.private = on or nil
+	if on then M.remove(files.current()) end
 end
 function M.clear() for _, e in ipairs(M.list()) do M.remove(e.key) end db():flush() end
 function M.play(e, how)

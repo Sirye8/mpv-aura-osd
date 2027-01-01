@@ -126,6 +126,9 @@ function M.watching()
 	items[#items + 1] = {title = 'Repeat a part', icon = 'loop_ab', hint = A.p.loop_a and (A.p.loop_b and 'On' or 'Set the end') or 'Set the start', run = function() A.act('ab-loop') end}
 	if A.p.has_video then items[#items + 1] = {title = (mp.get_property('video-crop') or '') ~= '' and 'Show the black bars again' or 'Cut off black bars', icon = 'crop', run = function() watch.crop() end} end
 	if A.p.has_video then items[#items + 1] = {title = 'Cut out a clip', icon = 'cut', open = function() return M.clip() end} end
+	local link = require('lib/link')
+	items[#items].separator = true
+	items[#items + 1] = {title = 'Private', icon = 'person', kind = 'toggle', help = 'This file is not remembered, and nothing about it is looked up', get = link.private, set = require('lib/history').private}
 	return {title = 'While watching', search = false, items = items}
 end
 
