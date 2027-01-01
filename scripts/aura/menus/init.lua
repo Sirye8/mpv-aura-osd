@@ -168,6 +168,7 @@ function M.editions()
 	end}
 end
 
+local browse_lists
 local function name_of(path) if files.is_url(path) then return path end local _, n = files.split(path) return n ~= '' and n or path end
 
 function M.playlist()
@@ -189,11 +190,51 @@ function M.playlist()
 		end,
 	}
 end
+-- Lists that were saved, and lists lying in the folder of files.
+local function kept_lists()
+	local dir = files.join(require('lib/store').dir(), 'playlists')
+	return dir, select(2, files.list(dir, 'playlist')) or {}
+end
+function M.playlists()
+	return {title = 'Playlists', type = 'playlists', width = 340, empty = 'Nothing here yet', build = function()
+		local dir, names = kept_lists()
+		local items = {}
+		for _, n in ipairs(names) do
+			local path = files.join(dir, n)
+			items[#items + 1] = {title = (n:gsub('%.[^.]+$', '')), icon = 'playlist', value = path, actions = {{name = 'remove', icon = 'remove', label = 'Remove'}}, run = function(e)
+				if e.action == 'remove' then os.remove(path) menu.refresh() else A.run('loadlist', path) end
+			end}
+		end
+		if #items > 0 then items[#items].separator = true end
+		if A.p.playlist_count > 0 then
+			items[#items + 1] = {title = 'What is in it now', icon = 'chapters', open = M.playlist}
+			items[#items + 1] = {title = 'Save it', icon = 'add', hint = A.p.playlist_count .. (A.p.playlist_count == 1 and ' file' or ' files'), keep_open = true, run = function() M.ask_text('Name of the playlist', '', M.save_playlist) end}
+		end
+		items[#items + 1] = {title = 'Open one from a folder', icon = 'open', open = function() return browse_lists() end}
+		return items
+	end}
+end
+function M.save_playlist(name)
+	local dir = kept_lists()
+	if not utils.file_info(dir) then files.make(dir) end
+	local lines = {'#EXTM3U'}
+	for _, e in ipairs(get('playlist', {})) do
+		local path = files.is_url(e.filename) and e.filename or mp.command_native({'normalize-path', e.filename}) or e.filename
+		if e.title then lines[#lines + 1] = '#EXTINF:-1,' .. e.title:gsub('[\r\n]', ' ') end
+		lines[#lines + 1] = path
+	end
+	local f = io.open(files.join(dir, (name:gsub('[<>:"/\\|?*%c]', ' '):gsub('[%s.]+$', '')) .. '.m3u8'), 'wb')
+	if not f then say('warning', 'The playlist could not be saved') return end
+	f:write(table.concat(lines, '\n'), '\n')
+	f:close()
+	say('playlist', 'Playlist saved', name)
+end
+
 function M.items() if A.p.playlist_count > 1 then return M.playlist() end return M['open-file']() end
 
-function M.history()
+function M.history(query)
 	local history = require('lib/history')
-	return {title = 'History', type = 'history', width = 440, search = true, empty = 'Nothing yet', item_actions = {{name = 'remove', icon = 'remove'}}, build = function()
+	return {title = 'History', type = 'history', query = query, width = 440, search = true, empty = 'Nothing yet', item_actions = {{name = 'remove', icon = 'remove'}}, build = function()
 		local items = {}
 		for _, e in ipairs(history.list()) do
 			items[#items + 1] = {title = e.title, hint = history.hint(e), icon = e.kind == 'audio' and 'music' or files.is_url(e.key) and 'globe' or 'video', value = e.key, copy = e.key, keep_open = false, run = function(ev)
@@ -218,8 +259,9 @@ local icon_for = {video = 'video', audio = 'music', image = 'image', playlist = 
 -- One folder. `pick(path, event)` gets the file.
 local function browse(dir, kinds, pick, title, whole_folder, only)
 	local data = {title = title, type = 'files', empty = 'Nothing to open here', width = 420, search = true}
-	local function go(to) return function()
+	local function go(to, keep) return function()
 		local n = browse(to, kinds, pick, title, whole_folder, only)
+		if keep then for i, item in ipairs(n.items) do if item.title == keep then n.selected_index = i end end end
 		data.items, data.dir = n.items, n.dir
 		menu.page().data.selected_index = n.selected_index
 		menu.page().query = ''
@@ -241,7 +283,14 @@ local function browse(dir, kinds, pick, title, whole_folder, only)
 	end
 	for _, n in ipairs(dirs or {}) do
 		local path = files.join(dir, n)
-		items[#items + 1] = {title = n, icon = 'folder', copy = path, keep_open = true, run = function(e)
+		local pinned = files.is_pinned(path)
+		items[#items + 1] = {title = n, icon = 'folder', copy = path, keep_open = true, actions = {{name = 'pin', icon = pinned and 'unpin' or 'pin', label = pinned and 'Unpin' or 'Pin'}}, run = function(e)
+			if e.action == 'pin' then
+				files.pin(path, not files.is_pinned(path))
+				say('pin', files.is_pinned(path) and 'On the start screen' or 'Not on the start screen any more', n)
+				go(dir, n)()
+				return
+			end
 			if whole_folder and (e.alt or e.ctrl) then A.run('loadfile', path, e.ctrl and 'append-play' or 'replace') if e.alt then menu.close() end return end
 			go(path)()
 		end}
@@ -259,7 +308,8 @@ local function browse(dir, kinds, pick, title, whole_folder, only)
 	return data
 end
 
-local function start_folder()
+local function start_folder(wanted)
+	if wanted then return wanted end
 	local path = files.current()
 	if path and not files.is_url(path) then return (files.split(path)) end
 	return mp.command_native({'expand-path', A.opt.open_folder})
@@ -275,12 +325,13 @@ M['open-file'] = function()
 	data.on_paste = function(s) menu.close() A.run('loadfile', s) end
 	return data
 end
-M['open-folder'] = function()
+M['open-folder'] = function(at)
 	local data
-	data = browse(start_folder(), {'video', 'audio', 'image'}, function(path) A.run('loadfile', path) end, 'Open a folder', true, 'folder')
+	data = browse(start_folder(at), {'video', 'audio', 'image'}, function(path) A.run('loadfile', path) end, 'Open a folder', true, 'folder')
 	data.type = 'open-folder'
 	return data
 end
+browse_lists = function() return browse(start_folder(), {'playlist'}, function(path) A.run('loadlist', path) end, 'Playlists') end
 function M.load(kind)
 	return browse(start_folder(), kind == 'sub' and {'sub'} or kind == 'audio' and {'audio', 'video'} or {'video', 'image'}, function(path) A.run(kind .. '-add', path) end, 'Open')
 end
@@ -452,6 +503,12 @@ end
 act['close-file'] = function() if A.p.loaded then A.leave('script-binding ' .. A.name .. '/close-file-now', act['close-file-now']) end end
 function act.bookmark() require('lib/watch').mark() end
 function act.crop() require('lib/watch').crop() end
+function act.private()
+	if not files.current() then return end
+	local link = require('lib/link')
+	require('lib/history').private(not link.private())
+	say('person', 'Private', link.private() and 'On' or 'Off')
+end
 act['ab-loop'] = function()
 	A.run('no-osd', 'ab-loop')
 	say('loop_ab', not A.p.loop_a and 'Repeat from here' or not A.p.loop_b and 'Repeating up to here' or 'Repeating is off')
@@ -561,7 +618,7 @@ local function default_menu()
 	if loaded and not A.p.image then add({title = 'While watching', icon = 'timer', open = function() return require('menus/watch').watching() end}) end
 	if #M.has_profiles() > 0 then add(page_row('Profiles', 'profiles', 'profiles')) end
 	if #items > 0 then items[#items].separator = true end
-	add(page_row('Playlist', 'playlist', 'playlist'))
+	add(A.p.playlist_count > 0 and page_row('Playlist', 'playlist', 'playlist') or page_row('Playlists', 'playlist', 'playlists'))
 	add(page_row('Open a file', 'open', 'open-file'))
 	add(page_row('Open a link', 'globe', 'open-link'))
 	if A.opt.history then add(page_row('History', 'history', 'history')) end

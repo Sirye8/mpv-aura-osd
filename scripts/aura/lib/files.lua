@@ -83,6 +83,20 @@ function M.drives()
 	return t
 end
 
+-- Folders that were pinned, in the order they were.
+local function pins() return require('lib/store').open('folders') end
+local function same(a, b) return a:gsub('[/\\]+', '/'):gsub('/$', ''):lower() == b:gsub('[/\\]+', '/'):gsub('/$', ''):lower() end
+function M.pinned() return pins():get('pinned') or {} end
+function M.is_pinned(dir) for i, d in ipairs(M.pinned()) do if same(d, dir) then return i end end end
+function M.pin(dir, on)
+	local t, at = {}, M.is_pinned(dir)
+	for i, d in ipairs(M.pinned()) do if i ~= at then t[#t + 1] = d end end
+	if on then t[#t + 1] = dir end
+	pins():set('pinned', #t > 0 and t or nil)
+	require('ui/start').collect()
+end
+function M.name(dir) local d = dir:gsub('[/\\]+$', '') return d:match('[^/\\]+$') or dir end
+
 -- The next file of the folder, or the first ('first') or last ('last').
 function M.neighbour(by)
 	local path = M.current()
@@ -104,6 +118,11 @@ function M.neighbour(by)
 		to = (to - 1) % #files + 1
 	end
 	return M.join(dir, files[to])
+end
+
+function M.make(dir)
+	mp.command_native({name = 'subprocess', playback_only = false, capture_stdout = true, capture_stderr = true, args = windows and {'cmd', '/c', 'mkdir', (dir:gsub('/', '\\'))} or {'mkdir', '-p', dir}})
+	return utils.file_info(dir) ~= nil
 end
 
 -- To the recycle bin, never for good. Calls done(ok).

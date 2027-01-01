@@ -409,6 +409,12 @@ local function find(x, y)
 	end
 end
 
+local right_bound = false
+local function bind_right(on)
+	if on == right_bound then return end
+	right_bound = on
+	if on then mp.enable_key_bindings('aura_right', 'allow-hide-cursor') else mp.disable_key_bindings('aura_right') end
+end
 local function bind(on)
 	if on == over_bound then return end
 	over_bound = on
@@ -534,6 +540,7 @@ local function hover(z)
 	local was = A.over
 	A.over = z
 	bind(z ~= nil)
+	bind_right(z ~= nil and z.right ~= nil and not menu.on)
 	if menu.on then
 		-- A menu that opens under a resting pointer leaves the choice to the keys.
 		if z and z.hover and (moving or menu.pointing) and (not was or was.id ~= z.id) then z.hover() end
@@ -588,6 +595,8 @@ mp.set_key_bindings({
 	{'wheel_up', function() wheel(1) end},
 	{'wheel_down', function() wheel(-1) end},
 }, 'aura_glass', 'force')
+
+mp.set_key_bindings({{'mbtn_right', function() if A.over and A.over.right then A.over.right(A.mouse.x, A.mouse.y) end end}}, 'aura_right', 'force')
 
 local moved_to
 local moved = false

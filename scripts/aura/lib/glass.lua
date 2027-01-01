@@ -110,7 +110,7 @@ function M.pane(x, y, w, h, r, o, over)
 		if x0 >= video[1] - 0.5 and y0 >= video[2] - 0.5 and x1 <= video[3] + 0.5 and y1 <= video[4] + 0.5 then return end
 		by_hand(x0, y0, x1, y1, r, o, format('\\iclip(%d,%d,%d,%d)', video[1], video[2], video[3], video[4]))
 	else
-		by_hand(x0, y0, x1, y1, r, o)
+		by_hand(x0, y0, x1, y1, r, o, nil, over == 'menu' and M.over_words and 1 or nil)
 	end
 end
 

@@ -23,13 +23,13 @@ local A = {
 		-- Around the picture, and small facts
 		glow = 'off', glow_strength = 0.75, glow_spread = 60, glow_warmth = 0, glow_edge = 0.3, badges = false, status_line = 'off',
 		-- When nothing plays
-		start_screen = 'full', start_background = 'film', return_to_start = false, history = true,
+		start_screen = 'full', start_background = 'film', start_recent = 5, start_pinned = true, start_search = true, start_buttons = 'open,folder,link,paste,playlists,history,profiles,keys,rich,settings,quit', return_to_start = false, history = true,
 		-- Skipping and looking things up
 		skip_openings = 'button', skip_endings = 'button', skip_recaps = 'button', skip_previews = 'button', skip_sponsors = 'button', skip_button_time = 8, skip_key = 'ENTER',
 		web_skips = 'ask', web_sponsors = 'ask', web_lyrics = 'ask', most_replayed = true, auto_crop = false, sleep_action = 'pause',
 		-- What mpv keeps, and the mouse on the film
 		keep_subtitles = true, keep_sound = true, keep_picture = false,
-		hold_speed = 0, double_click_seek = 0, drag_to_seek = false, drag_up_down = false, drag_subtitles = false, wheel_zoom = false,
+		hold_speed = 0, double_click_seek = 0, drag_to_seek = false, drag_up_down = false, drag_subtitles = false, wheel_zoom = false, zoom_snap = true,
 		-- New versions
 		update_check = 'ask', update_install = false,
 		-- Streaming and subtitles

@@ -12,6 +12,7 @@ local link = require('lib/link')
 local others = require('lib/others')
 local small = require('lib/picture')
 local menu = require('ui/menu')
+local glass = require('lib/glass')
 local M = {on = false}
 local max, min, floor = math.max, math.min, math.floor
 local show = motion.new(0)
@@ -26,65 +27,78 @@ local function heat(id)
 	return m
 end
 
---[[ The background: bands of color. One picture across the window would lie on top of everything else. ]]
+--[[ The background. A picture across the window would lie on top of everything else, so the blurred picture of the
+last film is painted with a few soft patches, and the gradient with bands. ]]
 
 local ground, ground_for
+local COLS, ROWS = 8, 5
 local function colors_of_film(path)
 	local f = io.open(path, 'rb')
 	if not f then return nil end
 	local s = f:read('*a')
 	f:close()
-	local W, H, n = history.W, history.H, 24
-	local cols = {}
-	for c = 1, n do
-		local r, g, b, k = 0, 0, 0, 0
-		for y = 12, H - 12, 9 do
-			for x = floor((c - 1) * W / n) + 1, floor(c * W / n) - 1, 4 do
-				local at = (y * W + x) * 4 + 1
-				local bb, gg, rr = s:byte(at, at + 2)
-				r, g, b, k = r + rr, g + gg, b + bb, k + 1
+	local W, H, out = history.W, history.H, {}
+	for row = 1, ROWS do
+		for col = 1, COLS do
+			local r, g, b, k = 0, 0, 0, 0
+			for y = floor((row - 1) * H / ROWS) + 3, floor(row * H / ROWS) - 3, 5 do
+				for x = floor((col - 1) * W / COLS) + 3, floor(col * W / COLS) - 3, 5 do
+					local at = (y * W + x) * 4 + 1
+					local bb, gg, rr = s:byte(at, at + 2)
+					r, g, b, k = r + rr, g + gg, b + bb, k + 1
+				end
 			end
+			out[#out + 1] = {r / k / 255, g / k / 255, b / k / 255}
 		end
-		cols[c] = {r / k / 255, g / k / 255, b / k / 255}
 	end
-	-- Neighbours melt into each other.
-	for _ = 1, 4 do
-		local t = {}
-		for c = 1, n do local a, m, b = cols[max(1, c - 1)], cols[c], cols[min(n, c + 1)] t[c] = {(a[1] + m[1] + b[1]) / 3, (a[2] + m[2] + b[2]) / 3, (a[3] + m[3] + b[3]) / 3} end
-		cols = t
-	end
-	return cols
+	return out
 end
 
 local function paint_ground()
 	local mode, first = A.opt.start_background, cards[1]
 	local film = mode == 'film' and first and history.picture(first.key)
-	local key = table.concat({A.w, A.h, mode, tostring(film), A.theme.accent, tostring(A.theme.dark)}, ' ')
+	local key = table.concat({A.w, A.h, mode, tostring(film), first and first.at or 0, A.theme.accent, tostring(A.theme.dark)}, ' ')
 	if ground_for == key then return ground end
 	ground_for = key
 	local parts = {}
 	local function rect(x0, y0, x1, y1, color, alpha) parts[#parts + 1] = draw.plain(x0, y0, x1, y1, color, alpha) end
 	local base = A.theme.solid
+	local function toward(c, much)
+		local t = {}
+		for j = 1, 3 do t[j] = base[j] + (c[j] - base[j]) * much end
+		return t
+	end
+	-- It fades to the ground of the theme, where the buttons are.
+	local function seen(v) return (A.theme.dark and 0.66 or 0.45) * (1 - 0.8 * v * v) end
+	local cols = film and colors_of_film(film)
 	if mode == 'plain' then rect(0, 0, A.w, A.h, theme.ass(base), 1)
-	else
-		local cols = film and colors_of_film(film)
-		local accent = A.theme.accent_rgb
-		local n = 160
-		for i = 0, n - 1 do
-			local u, c = (i + 0.5) / n
-			if cols then
-				local at = 1 + u * (#cols - 1)
-				local a, b, f = cols[floor(at)], cols[min(#cols, floor(at) + 1)], at % 1
-				c = {}
-				for j = 1, 3 do c[j] = base[j] + ((a[j] + (b[j] - a[j]) * f) - base[j]) * (A.theme.dark and 0.62 or 0.4) end
-			else
-				-- A glow of the accent, left of the middle.
-				local d = (u - 0.3) / 0.34
-				local g = math.exp(-d * d) * (A.theme.dark and 0.3 or 0.22)
-				c = {}
-				for j = 1, 3 do c[j] = base[j] + (accent[j] - base[j]) * g end
+	elseif cols then
+		-- Patches all of one size, so that the blurred shape is only made once. They are small enough for the blur to
+		-- hide them, and get the colors between those of the picture.
+		local nx, ny = math.ceil(A.w / 110), math.ceil(A.h / 110)
+		local w, h = math.ceil(A.w / nx), math.ceil(A.h / ny)
+		local function color(u, v)
+			local x, y = max(0, min(COLS - 1, u * COLS - 0.5)), max(0, min(ROWS - 1, v * ROWS - 0.5))
+			local c, r = min(COLS - 2, floor(x)), min(ROWS - 2, floor(y))
+			local fx, fy = x - c, y - r
+			fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+			local a, b, d, e, out = cols[r * COLS + c + 1], cols[r * COLS + c + 2], cols[(r + 1) * COLS + c + 1], cols[(r + 1) * COLS + c + 2], {}
+			for j = 1, 3 do out[j] = (a[j] * (1 - fx) + b[j] * fx) * (1 - fy) + (d[j] * (1 - fx) + e[j] * fx) * fy end
+			return theme.ass(toward(out, seen(v)))
+		end
+		rect(0, 0, A.w, A.h, color(0.5, 0.6), 1)
+		for row = -1, ny do
+			for col = -1, nx do
+				local x, y = (col + 0.5) * w, (row + 0.5) * h
+				parts[#parts + 1] = draw.patch(x - w, y - h, x + w, y + h, 48, color(max(0, min(1, x / A.w)), max(0, min(1, y / A.h))))
 			end
-			rect(floor(i * A.w / n), 0, floor((i + 1) * A.w / n), A.h, theme.ass(c), 1)
+		end
+	else
+		local accent, n = A.theme.accent_rgb, 160
+		for i = 0, n - 1 do
+			-- A glow of the accent, left of the middle.
+			local d = ((i + 0.5) / n - 0.3) / 0.34
+			rect(floor(i * A.w / n), 0, floor((i + 1) * A.w / n), A.h, theme.ass(toward(accent, math.exp(-d * d) * (A.theme.dark and 0.3 or 0.22))), 1)
 		end
 		local m, shade = 48, theme.ass(base)
 		for i = 0, m - 1 do
@@ -98,28 +112,46 @@ end
 
 --[[ What is on it ]]
 
+local function copied()
+	local s = (menu.clipboard() or ''):match('^%s*([^\r\n]+)') or ''
+	s = s:gsub('^"(.*)"$', '%1'):gsub('%s+$', '')
+	if s:find('^https?://') or s:find('^magnet:%?') or #s > 3 and #s < 1000 and utils.file_info(s) then return s end
+end
+-- Each gives a button, or nothing while there is no use for it.
+local function open(name) return function() A.menu(name) end end
+local makers = {
+	open = function() return {icon = 'open', label = 'Open a file', run = open('open-file')} end,
+	folder = function() return {icon = 'folder', label = 'Open a folder', run = open('open-folder')} end,
+	link = function() return {icon = 'globe', label = 'Open a link', run = open('open-link')} end,
+	paste = function() local s = copied() return s and {icon = 'paste', label = 'Play copied', run = function() A.act('paste-to-open') end} end,
+	playlists = function() return {icon = 'playlist', label = 'Playlists', run = open('playlists')} end,
+	history = function() return A.opt.history and #history.list() > 0 and {icon = 'history', label = 'History', run = open('history')} end,
+	profiles = function() return A.has_profiles and {icon = 'profiles', label = 'Profiles', run = open('profiles')} end,
+	keys = function() return {icon = 'keyboard', label = 'Keys', run = open('keybinds')} end,
+	rich = function() return link.on and {icon = 'person', label = 'Rich presence', run = function() link.open() end} end,
+	settings = function() return {icon = 'settings', label = 'Settings', run = open('settings')} end,
+	quit = function() return {icon = 'power', label = 'Quit', run = function() A.run('quit') end} end,
+}
+M.buttons = {{'open', 'Open a file', 'open'}, {'folder', 'Open a folder', 'folder'}, {'link', 'Open a link', 'globe'}, {'paste', 'Play what was copied', 'paste'}, {'playlists', 'Playlists', 'playlist'},
+	{'history', 'History', 'history'}, {'profiles', 'Profiles', 'profiles'}, {'keys', 'Keys and commands', 'keyboard'}, {'rich', 'Rich presence', 'person'}, {'settings', 'Settings', 'settings'}, {'quit', 'Quit', 'power'}}
+
+local pins = {}
 local function collect()
-	cards = {}
-	if A.opt.history and A.opt.start_screen == 'full' then
+	cards, tiles, pins = {}, {}, {}
+	local full = A.opt.start_screen == 'full'
+	if A.opt.history and full then
 		for _, e in ipairs(history.list()) do
-			if #cards >= 8 then break end
+			if #cards >= A.opt.start_recent then break end
 			if not (e.done and not e.next) and history.there(e) then cards[#cards + 1] = e end
 		end
 	end
-	tiles = {
-		{id = 'open', icon = 'open', label = 'Open a file', run = function() A.menu('open-file') end},
-		{id = 'folder', icon = 'folder', label = 'Open a folder', run = function() A.menu('open-folder') end},
-		{id = 'link', icon = 'globe', label = 'Open a link', run = function() A.menu('open-link') end},
-	}
-	local copied = (menu.clipboard() or ''):match('^%s*([^\r\n]+)') or ''
-	copied = copied:gsub('^"(.*)"$', '%1'):gsub('%s+$', '')
-	if copied:find('^https?://') or #copied > 3 and #copied < 1000 and utils.file_info(copied) then
-		tiles[#tiles + 1] = {id = 'paste', icon = 'paste', label = 'Play copied', run = function() A.run('loadfile', copied) end}
+	for name in A.opt.start_buttons:gmatch('[^,%s]+') do
+		local b = makers[name] and makers[name]()
+		if b then b.id = name tiles[#tiles + 1] = b end
 	end
-	if A.opt.history and #history.list() > 0 then tiles[#tiles + 1] = {id = 'history', icon = 'history', label = 'History', run = function() A.menu('history') end} end
-	if link.on then tiles[#tiles + 1] = {id = 'rich', icon = 'person', label = 'Rich presence', run = function() link.open() end} end
-	tiles[#tiles + 1] = {id = 'settings', icon = 'settings', label = 'Settings', run = function() A.menu('settings') end}
-	tiles[#tiles + 1] = {id = 'quit', icon = 'power', label = 'Quit', run = function() A.run('quit') end}
+	if full and A.opt.start_pinned then
+		for i, dir in ipairs(files.pinned()) do pins[i] = {id = 'pin' .. i, dir = dir, label = files.name(dir), run = function() A.menu_at('open-folder', dir) end} end
+	end
 end
 M.collect = function() if M.on then collect() A.request() end end
 
@@ -130,6 +162,7 @@ end
 -- Pictures lie on top of all drawings, so one has to go where a menu is.
 local function covered(x0, y0, x1, y1)
 	local function meets(b) return b and x0 < b[3] and x1 > b[1] and y0 < b[4] and y1 > b[2] end
+	if menu.visible() and meets(menu.box) then return true end
 	for _, b in ipairs(others.boxes) do if meets(b) then return true end end
 	return false
 end
@@ -142,8 +175,38 @@ local function spot(id, x, y, w, h, run)
 	if m.glow.to ~= (on and 1 or 0) then motion.go(m.glow, on and 1 or 0, 'fade') end
 	return m
 end
+-- What a right click or the menu key offers for what is chosen.
+local function more(id, x, y)
+	local data
+	local n = tonumber(id:match('^card(%d+)$'))
+	local e = n and cards[n]
+	local pin = tonumber(id:match('^pin(%d+)$'))
+	if e then
+		local url = files.is_url(e.key)
+		local items = {{title = e.done and e.next and 'Play the next one' or 'Go on', icon = 'play', run = function() history.play(e) end},
+			{title = e.done and 'Play it again' or 'Start over', icon = 'reset', run = function() history.play(e, 'again') end, separator = true}}
+		if url then items[#items + 1] = {title = 'Open its page', icon = 'open_new', run = function() files.browse(e.key) end}
+		else
+			items[#items + 1] = {title = 'Show in its folder', icon = 'folder', run = function() files.show(e.key) end}
+			items[#items + 1] = {title = 'Browse its folder here', icon = 'open', run = function() A.menu_at('open-folder', (files.split(e.key))) end}
+		end
+		items[#items + 1] = {title = url and 'Copy the link' or 'Copy the path', icon = 'copy', separator = true, run = function() mp.set_property('clipboard/text', e.key) end}
+		items[#items + 1] = {title = 'Remove from the list', icon = 'remove', run = function() history.remove(e.key) M.collect() end}
+		data = {title = e.title, width = 240, items = items}
+	elseif pin and pins[pin] then
+		local dir = pins[pin].dir
+		data = {title = pins[pin].label, width = 230, items = {
+			{title = 'Play all of it', icon = 'play', run = function() A.run('loadfile', dir) end},
+			{title = 'Show it', icon = 'open_new', run = function() files.show(dir) end},
+			{title = 'Unpin', icon = 'unpin', run = function() files.pin(dir, false) end},
+		}}
+	else return end
+	data.search = false
+	menu.pointing = A.mouse.hover
+	menu.open(data, {kind = 'pointer', x = x, y = y})
+end
 local function zone(id, m, x, y, w, h, extra)
-	A.zone({id = 'start-' .. id, press = function() motion.go(m.press, 1, 'press') end, release = function(_, _, inside)
+	A.zone({id = 'start-' .. id, right = (id:find('^card') or id:find('^pin')) and function(px, py) more(id, px, py) end or nil, press = function() motion.go(m.press, 1, 'press') end, release = function(_, _, inside)
 		motion.go(m.press, 0, 'bounce')
 		if inside then activate(id) end
 	end, start = id}, x, y, x + w, y + h)
@@ -158,13 +221,16 @@ end
 function M.draw()
 	local v = show.x
 	if v <= 0.004 then
+		glass.over_words = false
 		if not M.on then for n = 1, most do picture(n) end end
 		return
 	end
 	local s, t = A.s, A.theme
 	draw.verbatim(paint_ground())
 	-- Words under a menu would show through it.
-	v = v * (1 - max(0, min(1, menu.amount())))
+	-- One beside what it is for leaves the rest where it is, and is solid instead.
+	glass.over_words = menu.visible() and menu.at == 'pointer'
+	if not glass.over_words then v = v * (1 - max(0, min(1, menu.amount()))) end
 	if v <= 0.01 then spots = {} for n = 1, most do picture(n) end return end
 	spots = {}
 	local compact = A.opt.start_screen == 'compact'
@@ -173,13 +239,19 @@ function M.draw()
 	local per = max(1, min(#tiles, floor((A.w - 40 * s + gap) / (tw + gap))))
 	local rows = math.ceil(#tiles / per)
 	local cw, ch, cgap = 248 * s, 139.5 * s, 16 * s
-	local many = compact and 0 or min(#cards, 5, floor((A.w - 48 * s + cgap) / (cw + cgap)))
-	local head = 40 * s
-	local cards_h = many > 0 and head + ch + 58 * s + 26 * s or 0
+	local head, tall = 40 * s, ch + 58 * s + 14 * s
+	-- Recent films: as many beside each other as fit, and as many rows as leave room for the rest.
+	local across = max(1, min(5, #cards, floor((A.w - 48 * s + cgap) / (cw + cgap))))
+	local pin_h = #pins > 0 and 34 * s + 18 * s or 0
+	local room = A.h - 40 * s - head - 12 * s - pin_h - rows * (th + gap)
+	local lines = #cards > 0 and max(1, min(math.ceil(#cards / across), floor(room / tall))) or 0
+	local many = min(#cards, across * lines)
+	local cards_h = many > 0 and head + lines * tall + 12 * s or 0
 	local title_h = many == 0 and not compact and 92 * s or 0
-	local total = cards_h + title_h + rows * (th + gap) - gap
+	local total = cards_h + title_h + rows * (th + gap) - gap + pin_h
 	local y = max(20 * s, (A.h - total) / 2)
-	local function arrive(i) return min(1, max(0, v * 1.5 - i * 0.06)) end
+	local all = many + #tiles + #pins
+	local function arrive(i) return min(1, max(0, v * 1.7 - 0.7 * i / all)) end
 
 	if title_h > 0 then
 		draw.place(A.w / 2, y, 1, 0, (1 - v) * 14 * s, v)
@@ -189,16 +261,30 @@ function M.draw()
 		y = y + title_h
 	end
 	if many > 0 then
-		local w = many * (cw + cgap) - cgap
+		local w = across * (cw + cgap) - cgap
 		local x = (A.w - w) / 2
 		draw.place(A.w / 2, y, 1, 0, (1 - v) * 14 * s, v)
 		draw.text(x + 2 * s, y + 12 * s, 4, 17 * s, 'Continue watching', t.ink, 1, true)
+		if A.opt.start_search and w > 330 * s then
+			local lit = heat('find')
+			local on = chosen == 'find' and not menu.on and 1 or 0
+			if lit.glow.to ~= on then motion.go(lit.glow, on, 'fade') end
+			draw.box(x + w - 132 * s, y - 3 * s, x + w, y + 27 * s, 15 * s, t.wash, 0.07 + t.glow * lit.glow.x)
+			draw.icon('search', x + w - 115 * s, y + 12 * s, 15 * s, t.ink, 0.9)
+			draw.text(x + w - 101 * s, y + 12 * s, 4, 12.5 * s, 'Type to search', t.ink, t.dim)
+			spots[1] = {id = 'find', x = x + w - 66 * s, y = y + 12 * s, run = open('history')}
+			zone('find', lit, x + w - 132 * s, y - 3 * s, 132 * s, 30 * s)
+		end
 		draw.home()
 		y = y + head
 		for i = 1, many do
 			local e = cards[i]
 			local id = 'card' .. i
-			local cx = x + (i - 1) * (cw + cgap)
+			local line = floor((i - 1) / across)
+			local y = y + line * tall
+			-- The last row stands in the middle when it is shorter.
+			local here = line == lines - 1 and many - line * across or across
+			local cx = (A.w - here * (cw + cgap) + cgap) / 2 + (i - 1) % across * (cw + cgap)
 			local m = spot(id, cx, y, cw, ch + 50 * s, function() history.play(e) end)
 			local a = arrive(i)
 			local k = (0.94 + 0.06 * min(1, a)) * (1 + 0.022 * m.glow.x - 0.03 * max(0, m.press.x))
@@ -221,7 +307,7 @@ function M.draw()
 			zone(id, m, cx, y, cw, ch + 56 * s)
 			draw.home()
 		end
-		y = y + ch + 58 * s + 26 * s
+		y = y + lines * tall + 12 * s
 	end
 	for n = many + 1, most do picture(n) end
 
@@ -238,6 +324,29 @@ function M.draw()
 		draw.text(x + tw / 2, ty + 65 * s, 5, 13 * s, text.fit(b.label, 13 * s, false, tw - 10 * s), t.ink, 1)
 		zone(b.id, m, x, ty, tw, th)
 		draw.home()
+	end
+	if #pins == 0 then return end
+	y = y + rows * (th + gap) - gap + 18 * s
+	-- Folders, as many as fit in one line.
+	local wide, n = {}, 0
+	local w = -8 * s
+	for i, b in ipairs(pins) do
+		wide[i] = min(200 * s, text.width(b.label, 13 * s) + 50 * s)
+		if w + wide[i] + 8 * s > A.w - 48 * s then break end
+		w, n = w + wide[i] + 8 * s, i
+	end
+	local x = (A.w - w) / 2
+	for i = 1, n do
+		local b, bw = pins[i], wide[i]
+		local m = spot(b.id, x, y, bw, 34 * s, b.run)
+		local a = arrive(many + #tiles + i)
+		draw.place(x + bw / 2, y + 17 * s, (0.9 + 0.1 * a) * (1 + 0.02 * m.glow.x - 0.05 * max(0, m.press.x)), 0, (1 - a) * 18 * s, a)
+		draw.box(x, y, x + bw, y + 34 * s, 17 * s, t.wash, 0.07 + t.glow * m.glow.x)
+		draw.icon('pin', x + 19 * s, y + 17 * s, 15 * s, t.ink, 0.9)
+		draw.text(x + 34 * s, y + 17 * s, 4, 13 * s, text.fit(b.label, 13 * s, false, bw - 48 * s), t.ink, 1)
+		zone(b.id, m, x, y, bw, 34 * s)
+		draw.home()
+		x = x + bw + 8 * s
 	end
 end
 function M.visible() return show.x > 0.004 end
@@ -263,7 +372,20 @@ local keys = {
 		if i and cards[i] then history.remove(cards[i].key) collect() A.request() end
 	end,
 	['ctrl+v'] = function() A.act('paste-to-open') end,
+	MENU = function() for _, c in ipairs(spots) do if c.id == chosen then more(c.id, c.x, c.y) end end end,
 }
+keys['shift+F10'] = keys.MENU
+-- Letters look through what was watched. A key that does something without a film as well keeps doing that.
+local useful = {'^quit', '^script', 'fullscreen', 'ontop', '^set ', 'border', 'window', 'show%-text', 'loadfile', 'volume', 'mute', 'profile'}
+local function typed(e)
+	if not e.key_text or e.event ~= 'press' and e.event ~= 'down' then return end
+	if e.key_text ~= '/' then
+		local cmd = require('lib/mouse').theirs(e.key_text)
+		for _, p in ipairs(useful) do if cmd:find(p) then mp.command(cmd) return end end
+	end
+	if e.key_text:find('^[%s%c]') then return end
+	A.menu_at('history', e.key_text ~= '/' and e.key_text or nil)
+end
 local bound = false
 function M.keys()
 	local want = M.on and not menu.on
@@ -272,6 +394,7 @@ function M.keys()
 	for k, fn in pairs(keys) do
 		if want then mp.add_forced_key_binding(k, 'start-' .. k, fn, {repeatable = true}) else mp.remove_key_binding('start-' .. k) end
 	end
+	if want and A.opt.start_search and A.opt.history and #history.list() > 0 then mp.add_forced_key_binding('any_unicode', 'start-text', typed, {complex = true}) else mp.remove_key_binding('start-text') end
 end
 
 local function set(on)

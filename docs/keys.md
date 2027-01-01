@@ -8,7 +8,7 @@ Ctrl+o  script-binding aura/open-file
 
 mpv-aura-osd takes the right mouse button for itself, which opens the menu. Turn that off with `right_click_menu=no`. While a skip button is on screen, Enter presses it; `skip_key` changes that. If your `input.conf` uses one of these, yours wins.
 
-On the start screen the arrows move, Enter picks, Delete removes a film from the list and Ctrl+V plays what you copied.
+On the start screen the arrows move, Enter picks, Delete removes a film from the list and Ctrl+V plays what you copied. Letters search what you watched. A right click, or the menu key, shows what else you can do with a film or a pinned folder.
 
 ## Menus
 
@@ -26,6 +26,7 @@ On the start screen the arrows move, Enter picks, Delete removes a film from the
 | `history` | What you watched |
 | `load-subtitles`, `load-audio`, `load-video` | The file browser, to add a track |
 | `download-subtitles` | Search on OpenSubtitles.com |
+| `playlists` | Saved playlists, and saving the one that plays |
 | `bookmarks` | The bookmarks of this file |
 | `dialogue` | All lines of the subtitles, to search and jump to |
 | `speed`, `sleep` | Speed, and the sleep timer |
@@ -57,6 +58,7 @@ Press the same key again to close a menu.
 | `save-clip` | Saves the part that is marked for a clip |
 | `skip` | Skips the opening, ending, recap or sponsor that is playing |
 | `bookmark` | Keeps this moment |
+| `private` | Does not remember this file, and looks nothing up about it |
 | `crop` | Cuts off black bars, or shows them again |
 | `ab-loop` | Repeats a part: press at its start and at its end, and again to stop |
 | `pause-after-line` | Pauses after each subtitle |

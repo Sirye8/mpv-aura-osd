@@ -62,6 +62,10 @@ end
 function M.plain(x0, y0, x1, y1, color, alpha)
 	return format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H%02X&\\p1}m %d %d l %d %d %d %d %d %d', color, floor((1 - alpha) * 255 + 0.5), x0, y0, x1, y0, x1, y1, x0, y1)
 end
+-- The same with an edge that melts into what is around it.
+function M.patch(x0, y0, x1, y1, soft, color)
+	return format('{\\r\\an7\\pos(%d,%d)\\bord0\\shad0\\blur%.1f\\1c&H%s&\\1a&H00&\\p1}m 0 0 l %d 0 %d %d 0 %d', x0, y0, min(100, soft), color, x1 - x0, x1 - x0, y1 - y0, y1 - y0)
+end
 function M.verbatim(s) add(s) end
 
 -- A band along points, `half` thick to each side.

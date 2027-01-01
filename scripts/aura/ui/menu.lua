@@ -186,7 +186,7 @@ local function drop(p) if p and p.seen then mp.unobserve_property(p.seen) p.seen
 
 local function new_page(data)
 	local items = data.items or (data.build and data.build()) or {}
-	local p = {data = data, all = items, items = items, query = data.query or '', typing = data.search == 'always',
+	local p = {data = data, all = items, items = items, query = data.query or '', typing = data.search == 'always' or (data.query or '') ~= '',
 		scroll = motion.new(0), mark = motion.new(0), lit = motion.new(0), knobs = {}}
 	filter(p)
 	watch(p)
@@ -220,7 +220,7 @@ function M.refresh(p)
 		end
 		at = max(1, min(#p.items, at))
 		if can(p.items[at]) then p.sel = at motion.go(p.mark, p.tops[at], 'follow', 0.2) end
-	end
+	elseif p.typing and p == page() then settle(p) end
 	A.request()
 end
 
