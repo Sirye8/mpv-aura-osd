@@ -57,7 +57,7 @@ function M.guide()
 			items[#items + 1] = {title = 'Get it', hint = 'From GitHub, its sum is checked', icon = 'download', run = function()
 				torrent.install(function(ok, why)
 					if not ok then M.why = why else M.why = nil end
-					if menu.is_open() and menu.page().data.type == 'torrent' then menu.refresh()
+					if menu.is_open() and menu.page().data.type == 'torrent' then if ok then menu.open(M.guide()) else menu.refresh() end
 					else say(ok and 'check' or 'warning', ok and 'Torrents can be played now' or why) end
 				end)
 				menu.refresh()

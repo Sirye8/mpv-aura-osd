@@ -32,7 +32,11 @@ with tempfile.TemporaryDirectory() as tmp:
         (show / name).write_bytes(b)
     # It hangs up after 5 quiet seconds, which the helper has to get over.
     seed = subprocess.Popen([where / "examples" / f"seed{exe}", show, tmp / "show.torrent", "30720", "5"], stdout=subprocess.PIPE, text=True)
-    env = {**os.environ, "MPV_AURA_OSD_PEERS": seed.stdout.readline().strip()}
+    # Someone who has nothing yet, and can get it only from the helper.
+    (tmp / "empty").mkdir()
+    first = seed.stdout.readline().strip()
+    taker = subprocess.Popen([where / "examples" / f"seed{exe}", tmp / "empty", tmp / "show.torrent", "0"], stdout=subprocess.PIPE, text=True)
+    env = {**os.environ, "MPV_AURA_OSD_PEERS": first + "," + taker.stdout.readline().strip()}
     status = tmp / "status.json"
 
     def read():
@@ -45,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     t = time.time()
     parent = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
-    helper = subprocess.Popen([where / f"mpv-aura-osd-torrent{exe}", "--status", status, "--memory", "64", "--parent", str(parent.pid)], env=env)
+    helper = subprocess.Popen([where / f"mpv-aura-osd-torrent{exe}", "--status", status, "--memory", "64", "--upload", "32", "--parent", str(parent.pid)], env=env)
     try:
         said = read()
         base = f"http://127.0.0.1:{said['port']}/{said['word']}/"
@@ -85,6 +89,8 @@ with tempfile.TemporaryDirectory() as tmp:
         time.sleep(13)
         ok, soon = get("E02.mkv", 0, MB)
         check("the next one was ready", ok and soon < 0.5, f"{soon:.2f} s")
+        sent = read()["torrents"][0]["sent"]
+        check("gives back, but not more than it may", 0 < sent <= 32 * 1024 * (time.time() - t) + 64 * 1024, f"{sent / 1024 / (time.time() - t):.0f} KB/s")
         post(f"drop/{t1['id']}")
         time.sleep(0.5)
         post("set", "memory 128\nupload 64")
@@ -102,9 +108,10 @@ with tempfile.TemporaryDirectory() as tmp:
         parent.communicate(b"\n")
         check("ends with the player", helper.wait(8) == 0 and not status.exists())
     finally:
-        for p in (helper, seed, parent):
+        for p in (helper, seed, taker, parent):
             p.kill()
             p.wait()
         seed.stdout.close()
+        taker.stdout.close()
 if bad:
     raise SystemExit(f"{len(bad)} things are wrong")

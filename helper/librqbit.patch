@@ -68,10 +68,25 @@ index 7d87287..d54bcfe 100644
      pub fn mark_piece_hash_failed(&mut self, piece: ValidPieceIndex) {
          self.chunks.mark_piece_broken_if_not_have(piece);
 diff --git a/src/torrent_state/live/mod.rs b/src/torrent_state/live/mod.rs
-index 804ef26..1461d7b 100644
+index 804ef26..ab1676f 100644
 --- a/src/torrent_state/live/mod.rs
 +++ b/src/torrent_state/live/mod.rs
-@@ -765,6 +765,44 @@ impl TorrentStateLive {
+@@ -448,6 +448,14 @@ impl TorrentStateLive {
+         )>,
+     ) -> crate::Result<()> {
+         while let Some((tx, ci)) = rx.recv().await {
++            // The line can be long, and the piece dropped in the meantime.
++            if !self
++                .lock_read("upload_scheduler")
++                .get_chunks()?
++                .is_chunk_ready_to_upload(&ci)
++            {
++                continue;
++            }
+             tokio::select! {
+                 _ = tx.closed() => {
+                     continue;
+@@ -765,6 +773,44 @@ impl TorrentStateLive {
          }
      }
  
@@ -116,7 +131,20 @@ index 804ef26..1461d7b 100644
      pub async fn wait_until_completed(&self) {
          if self.is_finished() {
              return;
-@@ -1520,10 +1558,9 @@ impl PeerHandler {
+@@ -1237,7 +1283,11 @@ impl PeerConnectionHandler for &'_ PeerHandler {
+             .state
+             .peers
+             .with_live(self.addr, |l| {
+-                l.bitfield.get(id.get_usize()).map(|p| *p).unwrap_or(true)
++                // Who has nothing may not have said so, and that is who wants to know most.
++                l.bitfield
++                    .get(id.get_usize())
++                    .map(|p| *p)
++                    .unwrap_or(!l.bitfield.is_empty())
+             })
+             .unwrap_or(true);
+         !have
+@@ -1520,10 +1570,9 @@ impl PeerHandler {
              .get_chunks()?
              .is_chunk_ready_to_upload(&chunk_info)
          {
@@ -130,7 +158,7 @@ index 804ef26..1461d7b 100644
          }
  
          self.state
-@@ -1669,7 +1706,11 @@ impl PeerHandler {
+@@ -1669,7 +1718,11 @@ impl PeerHandler {
                  } else {
                      // TODO: wait for a notification of interest, e.g. update of selected files or new streams or change
                      // in peer interest.

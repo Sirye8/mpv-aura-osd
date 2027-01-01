@@ -8,10 +8,15 @@ use librqbit::{AddTorrent, AddTorrentOptions, ConnectionOptions, CreateTorrentOp
 async fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let folder = Path::new(&a[0]);
-    let options = CreateTorrentOptions { piece_length: Some(1024 * 1024), ..Default::default() };
-    let made = create_torrent(folder, options, &BlockingSpawner::new(4)).await?;
-    let bytes = made.as_bytes()?;
-    std::fs::write(&a[1], &bytes)?;
+    // With an empty folder it wants what is in the torrent instead.
+    let bytes = if std::fs::read_dir(folder)?.next().is_none() {
+        std::fs::read(&a[1])?.into()
+    } else {
+        let options = CreateTorrentOptions { piece_length: Some(1024 * 1024), ..Default::default() };
+        let bytes = create_torrent(folder, options, &BlockingSpawner::new(4)).await?.as_bytes()?;
+        std::fs::write(&a[1], &bytes)?;
+        bytes
+    };
     let session = Session::new_with_opts(folder.into(), SessionOptions {
         dht: None,
         connect: Some(ConnectionOptions {
