@@ -24,27 +24,44 @@ local max, min, abs = math.max, math.min, math.abs
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
-local progress_y
+local position
 
+local ticker, touch, frame, follow
+local animating = false -- whether the last frame left something on its way
+local function due() return mp.get_time() - last_frame >= A.interval - 0.0006 end
+
+-- Nothing runs between a frame and the answer of mpv that it has taken it.
 local function replied()
 	busy = busy - 1
-	if busy == 0 and again then again = false A.request() end
+	if busy > 0 then return end
+	if animating then
+		again = false
+		if due() then frame() else ticker:resume() end
+	elseif again then
+		again = false
+		A.request()
+	end
 end
 local function send(command)
 	busy = busy + 1
 	mp.command_native_async(command, replied)
 end
 
-local ticker, touch
 local function progress_wanted()
 	local o = opt.progress
 	return o == 'always' or (o == 'windowed' and not p.fullscreen) or (o == 'fullscreen' and p.fullscreen)
 end
 
-local function frame()
+function frame()
 	local now = mp.get_time()
 	-- A frame that mpv has not taken yet is not worth another one.
-	if busy > 0 then again = true return end
+	if busy > 0 then again = true ticker:kill() return end
+	position = nil
+	-- This frame already shows where the pointer went, so that does not ask for another.
+	local asked = pending
+	pending = true
+	follow()
+	pending = asked
 	motion.step(min(0.1, now - last))
 	last, last_frame = now, now
 	if A.w <= 0 or not A.theme then return end
@@ -58,7 +75,7 @@ local function frame()
 		local size = opt.progress_size * A.s * away
 		if size > 0.1 then
 			draw.box(0, A.h - size, A.w, A.h, 0, '000000', 0.35)
-			draw.box(0, A.h - size, A.w * mp.get_property_number('time-pos', 0) / p.duration, A.h, 0, A.theme.accent, 1)
+			draw.box(0, A.h - size, A.w * A.position() / p.duration, A.h, 0, A.theme.accent, 1)
 		end
 	end
 	menu.under()
@@ -81,27 +98,36 @@ local function frame()
 	end
 	-- Things also move under a pointer that rests.
 	touch()
-	if motion.any() then
+	position = nil
+	animating = motion.any()
+	if animating and busy == 0 then
 		if not ticker:is_enabled() then ticker:resume() end
 	elseif ticker:is_enabled() then
 		ticker:kill()
 	end
 end
 
+-- Asked for once in a frame, however many things show it.
+function A.position()
+	position = position or mp.get_property_number('time-pos', 0)
+	return position
+end
+
 -- Only runs while something moves; `pace` sets how fast.
 ticker = mp.add_periodic_timer(0.004, function()
-	if mp.get_time() - last_frame >= A.interval - 0.0006 then frame() end
+	if due() then frame() end
 end)
 ticker:kill()
 A.interval = 1 / 60
 
 function A.request()
+	if busy > 0 then again = true return end
 	if pending or ticker:is_enabled() then return end
 	pending = true
 	mp.add_timeout(0, function()
 		pending = false
 		if not ticker:is_enabled() then
-			last = mp.get_time()
+			if not animating then last = mp.get_time() end
 			frame()
 		end
 	end)
@@ -270,7 +296,8 @@ local function point()
 	if held and held.zone.drag then held.zone.drag(x, y) end
 	reveal()
 	hover(held and held.zone or find(x, y))
-	A.request()
+	-- With nothing on screen there is nothing to draw again.
+	if A.over or bar.visible() or volume.glass:visible() or top.buttons:visible() or menu.visible() or motion.any() then A.request() end
 end
 
 local function wheel(way)
@@ -298,6 +325,13 @@ mp.set_key_bindings({
 }, 'aura_glass', 'force')
 
 local moved_to
+local moved = false
+function follow()
+	if not moved then return end
+	moved, moving = false, true
+	point()
+	moving = false
+end
 mp.observe_property('mouse-pos', 'native', function(_, m)
 	if not m then return end
 	A.mouse.x, A.mouse.y, A.mouse.hover = m.x, m.y, m.hover
@@ -305,9 +339,9 @@ mp.observe_property('mouse-pos', 'native', function(_, m)
 	local key = m.x .. ',' .. m.y .. tostring(m.hover)
 	if key == moved_to then return end
 	moved_to = key
-	moving = true
-	point()
-	moving = false
+	-- A mouse can report far more often than there are pictures; once for each of ours is enough.
+	moved = true
+	if busy > 0 then again = true elseif not ticker:is_enabled() then follow() end
 end)
 
 --[[ The player ]]

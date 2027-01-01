@@ -36,7 +36,7 @@ local function find_ranges()
 	end
 end
 
-function M.position() return M.drag and M.drag.at or mp.get_property_number('time-pos', 0) end
+function M.position() return M.drag and M.drag.at or A.position() end
 
 local function time_at(x) return max(0, min(1, (x - x0) / max(1, x1 - x0))) * (A.p.duration or 0) end
 

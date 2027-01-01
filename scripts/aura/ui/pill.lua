@@ -43,7 +43,7 @@ local kinds = {
 		local s = A.s
 		return 290 * s, function(x, cy, w)
 			local t, d = A.theme, A.p.duration
-			local pos = mp.get_property_number('time-pos', 0)
+			local pos = A.position()
 			local a, b = text.time(pos), d and text.time(d) or ''
 			local size = 13.5 * s
 			draw.text(x + 18 * s, cy, 4, size, a, t.ink, 1, true)
