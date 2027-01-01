@@ -34,7 +34,9 @@ function M.home() tx, ty, k, opacity = 0, 0, 1, 1 end
 function M.at(x, y) return x * k + tx, y * k + ty end
 function M.scale() return k end
 
-local function hex(a) return format('%02X', floor((1 - max(0, min(1, a * opacity))) * 255 + 0.5)) end
+-- How much there is of all but the glass.
+M.seen = 1
+local function hex(a) return format('%02X', floor((1 - max(0, min(1, a * opacity * M.seen))) * 255 + 0.5)) end
 local function add(s)
 	n = n + 1
 	out[n] = s
@@ -146,10 +148,11 @@ end
 
 -- In pixels of the window, whatever the transform is.
 function M.raw(x0, y0, x1, y1, r, color, alpha, extra)
-	local was = clip
+	local was, seen = clip, M.seen
+	M.seen = 1
 	if extra and extra:find('clip', 1, true) then clip = '' end
 	shape(x0, y0, x1, y1, r, color, alpha, extra)
-	clip = was
+	clip, M.seen = was, seen
 end
 
 function M.clip(x0, y0, x1, y1, r)

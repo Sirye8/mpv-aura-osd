@@ -132,6 +132,11 @@ end
 function layout(now)
 	local p = page()
 	if not p then return end
+	-- Another size takes all of it along, and what moves keeps moving.
+	if p.for_s and p.for_s ~= A.s then
+		local k = A.s / p.for_s
+		for _, m in ipairs({W, H, p.scroll, p.mark}) do m.x, m.to, m.v = m.x * k, m.to * k, m.v * k end
+	end
 	measure(p)
 	place_rows(p)
 	local pad = 6 * A.s

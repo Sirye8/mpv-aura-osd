@@ -6,6 +6,7 @@ local motion = require('lib/motion')
 local theme = require('lib/theme')
 local draw = require('lib/draw')
 local glass = require('lib/glass')
+local morph = require('lib/morph')
 local files = require('lib/files')
 local bar = require('ui/bar')
 local volume = require('ui/volume')
@@ -156,6 +157,11 @@ local function guard(on)
 	if on then mp.observe_property('glsl-shader-opts', 'native', glass_changed) else mp.unobserve_property(glass_changed) end
 end
 
+-- What is made once for a look, and not with each frame, waits for the end of a change.
+local function arrived()
+	music.resized()
+	behind.look(true)
+end
 function frame()
 	local now = mp.get_time()
 	-- A frame that mpv has not taken yet is not worth another one.
@@ -170,6 +176,7 @@ function frame()
 	motion.step(min(A.fast and max(0.025, 1.6 * A.interval) or 0.1, now - last))
 	last, last_frame = now, now
 	if A.w <= 0 or not A.theme then return end
+	morph.step(arrived)
 
 	put_subs()
 	draw.start()
@@ -179,7 +186,7 @@ function frame()
 	if progress_wanted() and p.duration and p.duration > 0 and not p.image then
 		-- A thin line for when nothing else is there.
 		local away = 1 - max(0, min(1, bar.pill.show.x))
-		local size = opt.progress_size * A.s * away
+		local size = A.look.progress_size * A.s * away
 		if size > 0.1 then
 			draw.box(0, A.h - size, A.w, A.h, 0, '000000', 0.35)
 			draw.box(0, A.h - size, A.w * A.position() / p.duration, A.h, 0, A.theme.accent, 1)
@@ -379,21 +386,30 @@ local function pace()
 	if p.repeated and offset then calm_down() end
 end
 
+local look
 local function dress()
 	motion.style, motion.speed = opt.motion, motion.speeds[opt.speed] or motion.speeds.snappy
 	system.watch(opt.theme == 'system' or opt.accent == 'system')
-	glass.mode, glass.shadow, draw.font = opt.theme == 'contrast' and 'solid' or opt.glass, max(0, min(1.5, opt.shadow)), opt.font
-	glass.blur, glass.bend, glass.fringe = max(0.1, min(2.5, opt.glass_blur)), max(0, min(1, opt.glass_bend)), max(0, min(1, opt.glass_fringe))
-	glass.round = max(0, min(1, opt.roundness))
-	A.theme = theme.make(opt.theme, opt.accent, opt.glass_strength, {ground = opt.theme_ground, ink = opt.theme_ink}, around.color(), {highlight = opt.glass_highlight, color = opt.glass_color, system = system})
+	local mode = opt.theme == 'contrast' and 'solid' or opt.glass
+	local numbers = timeline.shape(opt.timeline_style)
+	for _, k in ipairs({'glow_strength', 'glow_warmth', 'glow_edge', 'progress_size', 'lyrics_size', 'visualizer_size', 'visualizer_strength'}) do numbers[k] = opt[k] end
+	look = {look = numbers,
+		theme = theme.make(opt.theme, opt.accent, opt.glass_strength, {ground = opt.theme_ground, ink = opt.theme_ink}, around.color(), {highlight = opt.glass_highlight, color = opt.glass_color, system = system}),
+		glass = {mode = mode, plain = mode == 'live' and 0 or 1, full = mode == 'solid' and 1 or 0, shadow = max(0, min(1.5, opt.shadow)), round = max(0, min(1, opt.roundness)),
+			blur = max(0.1, min(2.5, opt.glass_blur)), bend = max(0, min(1, opt.glass_bend)), fringe = max(0, min(1, opt.glass_fringe))}}
+	look.glass.film_now = glass.film(look.theme, mode, look.glass.shadow)
 end
 
-local function measure()
+local function measure(changed)
 	local d = p.dims
 	A.w, A.h = d.w or 0, d.h or 0
-	A.s = (p.fullscreen and opt.scale_fullscreen or opt.scale) * (p.hidpi or 1)
+	local s = (p.fullscreen and opt.scale_fullscreen or opt.scale) * (p.hidpi or 1)
 	-- A small window gets a smaller interface before parts of it are left out.
-	A.s = A.s * max(0.7, min(1, A.w / (760 * A.s), A.h / (420 * A.s)))
+	s = s * max(0.7, min(1, A.w / (760 * s), A.h / (420 * s)))
+	if changed == true then
+		look.s = s
+		morph.set(look, opt.font, glass.count() == 0 and not start.visible() and not music.on)
+	else morph.size(s) end
 	-- What the shader drew on is gone as soon as the file is.
 	glass.setup(p.vo, d, p.loaded and p.target or nil, (p.rotate or 0) % 180 ~= 0, p.out)
 	link.look()
@@ -929,7 +945,7 @@ function A.apply()
 	mouse.apply()
 	if package.loaded['lib/torrent'] then package.loaded['lib/torrent'].changed() end
 	if opt.return_to_start then mp.set_property('idle', 'yes') end
-	measure()
+	measure(true)
 	reveal()
 	make_room()
 	if not opt.full_frame_rate then calm_down() end

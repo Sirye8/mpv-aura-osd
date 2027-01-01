@@ -14,6 +14,7 @@ local kinds = {
 	press = {42, 0.6}, -- giving way to a click, and coming back
 	bounce = {25, 0.42}, -- something small that was let go
 	slow = {4.2, 1}, -- a film that opens
+	morph = {22, 0.82}, -- one look turning into another
 	fade = {32, 1}, -- opacity and shade
 }
 M.kinds = kinds

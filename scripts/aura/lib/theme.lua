@@ -93,7 +93,8 @@ function M.make(name, accent, strength, own, found, o)
 	local a = rgb(hex)
 	local h, s = hue(a)
 	strength = max(0.1, min(0.95, strength))
-	local p = {dark = dark}
+	-- Whether the glass is so clear that words need more ground.
+	local p = {dark = dark, extra = strength < 0.6 and 1 or 0, heavy = dark and 0.5 or 0.86, seen = dark and 0.66 or 0.45, gleam = dark and 0.3 or 0.22}
 	if dark then
 		for _ = 1, 16 do
 			if contrast(a, rgb('131318')) >= 5 then break end
@@ -108,6 +109,7 @@ function M.make(name, accent, strength, own, found, o)
 		p.sat, p.shadow, p.fit = 1.5, 0.8, 0.46
 	else
 		strength = 1 - (1 - strength) * 0.62
+		p.extra = strength < 0.6 and 1 or 0
 		for _ = 1, 24 do
 			if contrast(a, white) >= 4.5 then break end
 			a = mix(a, black, 0.06)

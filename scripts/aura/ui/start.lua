@@ -57,7 +57,7 @@ end
 local function paint_ground()
 	local mode, first = A.opt.start_background, cards[1]
 	local film = mode == 'film' and first and history.picture(first.key)
-	local key = table.concat({A.w, A.h, mode, tostring(film), first and first.at or 0, A.theme.accent, tostring(A.theme.dark)}, ' ')
+	local key = table.concat({A.w, A.h, mode, tostring(film), first and first.at or 0, A.theme.accent, theme.ass(A.theme.solid)}, ' ')
 	if ground_for == key then return ground end
 	ground_for = key
 	local parts = {}
@@ -69,7 +69,7 @@ local function paint_ground()
 		return t
 	end
 	-- It fades to the ground of the theme, where the buttons are.
-	local function seen(v) return (A.theme.dark and 0.66 or 0.45) * (1 - 0.8 * v * v) end
+	local function seen(v) return A.theme.seen * (1 - 0.8 * v * v) end
 	local cols = film and colors_of_film(film)
 	if mode == 'plain' then rect(0, 0, A.w, A.h, theme.ass(base), 1)
 	elseif cols then
@@ -98,7 +98,7 @@ local function paint_ground()
 		for i = 0, n - 1 do
 			-- A glow of the accent, left of the middle.
 			local d = ((i + 0.5) / n - 0.3) / 0.34
-			rect(floor(i * A.w / n), 0, floor((i + 1) * A.w / n), A.h, theme.ass(toward(accent, math.exp(-d * d) * (A.theme.dark and 0.3 or 0.22))), 1)
+			rect(floor(i * A.w / n), 0, floor((i + 1) * A.w / n), A.h, theme.ass(toward(accent, math.exp(-d * d) * A.theme.gleam)), 1)
 		end
 		local m, shade = 48, theme.ass(base)
 		for i = 0, m - 1 do

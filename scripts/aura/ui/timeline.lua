@@ -106,6 +106,11 @@ end
 
 -- How thick half of the line is, and what it gains under the pointer.
 local sizes = {thin = {1.1, 1.9}, normal = {2, 2.2}, thick = {5, 1.6}, wavy = {1.9, 0.6}, liquid = {6.5, 1}}
+-- A style in numbers, so that one can turn into another.
+function M.shape(style)
+	local z = sizes[style] or sizes.normal
+	return {half = z[1], grow = z[2], wave = style == 'wavy' and 1 or 0, liquid = style == 'liquid' and 1 or 0, knob = (style == 'thick' or style == 'liquid') and 0.9 or 1}
+end
 
 -- From x to x + w at height cy, on top of the glass that is there.
 function M.draw(x, w, cy)
@@ -117,9 +122,9 @@ function M.draw(x, w, cy)
 		motion.go(M.thick, over and 1 or 0, 'near', 0.003)
 	end
 	local th = max(0, M.thick.x)
-	local style = A.opt.timeline_style
-	local size = sizes[style] or sizes.normal
-	local half = (size[1] + size[2] * th) * s
+	local look = A.look
+	local style = look.wave > 0.01 and look.wave >= look.liquid and 'wavy' or look.liquid > 0.01 and 'liquid'
+	local half = (look.half + look.grow * th) * s
 	if not d or d <= 0 then
 		draw.box(x, cy - half, x + w, cy + half, half, t.wash, t.track)
 		return
@@ -159,7 +164,7 @@ function M.draw(x, w, cy)
 		end
 		if mx and mx > a and mx > px then draw.box(max(a, px), y0, min(b, mx), y1, r, t.wash, 0.16 * th) end
 		if px > a then
-			if style == 'wavy' or style == 'liquid' then
+			if style then
 				if i == 1 then
 					local now = mp.get_time()
 					local calm = A.p.pause or M.drag
@@ -167,7 +172,7 @@ function M.draw(x, w, cy)
 					motion.go(swell, calm and 0 or 1, 'follow', 0.01)
 					A.living = A.living or not calm
 					if style == 'wavy' then
-						local points, high = {}, 3.4 * s * swell.x
+						local points, high = {}, 3.4 * s * swell.x * look.wave
 						local step = max(2, 2.5 * s)
 						local at = x
 						while true do
@@ -180,7 +185,7 @@ function M.draw(x, w, cy)
 					else
 						draw.clip(x, y0, x + w, y1, half)
 						for n = 1, 2 do
-							local parts2, lean = {}, (M.drag and 0 or 1) * 2.6 * s * swell.x
+							local parts2, lean = {}, (M.drag and 0 or 1) * 2.6 * s * swell.x * look.liquid
 							for j = 0, 8 do
 								local v = j / 8
 								parts2[#parts2 + 1] = {px + (n == 1 and 3 * s or 0) + lean * math.sin(v * 5 + now * (n == 1 and 3.1 or 4.3) + n * 2), y0 + (y1 - y0) * v}
@@ -213,8 +218,9 @@ function M.draw(x, w, cy)
 		draw.box(ca, cy - 6 * s, cb, cy + 6 * s, 3 * s, t.warn, 0.35)
 		for _, cx in ipairs({ca, cb}) do draw.box(cx - 2.5 * s, cy - 9 * s, cx + 2.5 * s, cy + 9 * s, 2.5 * s, t.warn, 1) end
 	end
-	local knob = (style == 'thick' or style == 'liquid') and 0.9 + 0.1 * th or 1
-	if style == 'liquid' and th < 0.05 then return end
+	-- A full line of liquid needs no knob until someone comes near.
+	local knob = (look.knob + (1 - look.knob) * th) * (1 - look.liquid * (1 - min(1, th * 3)))
+	if knob < 0.05 then return end
 	local kr = knob * (5 + 2.6 * th - (M.drag and 1.2 or 0)) * s
 	draw.circle(px, cy, kr + 1.5 * s, '000000', 0.18)
 	draw.circle(px, cy, kr, 'FFFFFF', 1)
