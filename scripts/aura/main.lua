@@ -517,7 +517,7 @@ local function reveal()
 	if busy_menu or off.top_bar then above = false end
 	if bar.on ~= (has and bottom or false) then
 		bar.set(has and bottom or false, x)
-		if bar.on then cache() end
+		if bar.on then cache() tip.wake() end
 		set_clock()
 	end
 	volume.set(has and side or false)

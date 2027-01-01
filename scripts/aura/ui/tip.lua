@@ -23,6 +23,17 @@ local function clear_thumb()
 	end
 end
 
+-- The first picture of a film takes half a second, as its maker has to start. So it is asked for one with the bar already,
+-- without a place, which shows nothing.
+local woken = false
+mp.register_event('start-file', function() woken = false end)
+function M.wake()
+	local th = A.thumb
+	if woken or th.disabled or (th.width or 0) <= 0 then return end
+	woken = true
+	ask('thumb', tostring(A.position()), '', '')
+end
+
 function M.hide()
 	timer:kill()
 	motion.go(show, 0, 'retreat', 0.003)
