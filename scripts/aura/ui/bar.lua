@@ -153,6 +153,8 @@ function M.draw()
 	M.top = island and y - gap - lh or y
 	-- Names go above the timeline: what lies on glass would show through other glass on top of it.
 	M.left.tip_y, M.pill.tip_y, M.right.tip_y = M.top, M.top, M.top
+	-- All of it covers the same distance, and so moves as one.
+	M.left.from, M.pill.from, M.right.from, M.line.from = M.top, M.top, M.top, M.top
 	if not M.visible() then return end
 
 	local mid, mw = build(A.opt.pill, 'pill-')

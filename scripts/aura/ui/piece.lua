@@ -17,7 +17,8 @@ function M:set(on, x)
 	self.on = on
 	local far = x and self.x and max(0, abs(x - (self.x + self.w / 2)) - self.w / 2) / A.s or 0
 	if on then
-		motion.go(self.show, 1, far < 40 and 'near' or 'emerge', 0.002, min(far / 8, 90) / 1000)
+		-- What stands at the bottom belongs together, so that comes with the same swing everywhere.
+		motion.go(self.show, 1, far < 40 and self.edge ~= 'bottom' and 'near' or 'emerge', 0.002, self.edge ~= 'bottom' and min(far / 8, 90) / 1000 or 0)
 	else
 		motion.go(self.show, 0, 'sink', 0.002)
 		motion.go(self.lx, 0, 'follow', 0.05)
@@ -66,10 +67,11 @@ function M:begin(x, y, w, h, r)
 	elseif how == 'zoom' then k, seen = k * (0.7 + 0.3 * v), min(1, v * 1.2)
 	else
 		if how == 'bounce' and v > 1 then v = 1 + (v - 1) * 2.4 end
-		k = k * (v < 1 and 0.55 + 0.45 * v or 1 + 0.3 * (v - 1))
+		-- The ends of something wide would fly in from the middle, so that shrinks by less.
+		k = k * (1 + (v < 1 and 0.45 or 0.3) * (v - 1) * min(1, 200 * A.s / w))
 	end
 	if how == 'fade' or how == 'zoom' then
-	elseif self.edge == 'bottom' then dy = dy + (1 - v) * (A.h - y + room)
+	elseif self.edge == 'bottom' then dy = dy + (1 - v) * (A.h - (self.from or y) + room)
 	elseif self.edge == 'top' then dy = dy - (1 - v) * (y + h + room)
 	else dx = dx + (1 - v) * (A.w - x + room) end
 	draw.place(x + w / 2, y + h / 2, k, dx, dy, seen)
