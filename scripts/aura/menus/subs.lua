@@ -5,7 +5,7 @@ local A = require('lib/app')
 local files = require('lib/files')
 local menu = require('ui/menu')
 local M = {}
-local KEY = '' -- Aura's own key. People can use theirs with opensubtitles_key.
+local KEY = '' -- mpv-aura-osd's own key. People can use theirs with opensubtitles_key.
 local BASE = 'https://api.opensubtitles.com/api/v1'
 
 local function key() return A.opt.opensubtitles_key ~= '' and A.opt.opensubtitles_key or KEY end
@@ -24,7 +24,7 @@ local function fetch(args, done)
 	end)
 end
 local function api(args, done)
-	local all = {'--header', 'Api-Key: ' .. key(), '--header', 'User-Agent: Aura v' .. A.version, '--header', 'Accept: application/json'}
+	local all = {'--header', 'Api-Key: ' .. key(), '--header', 'User-Agent: mpv-aura-osd v' .. A.version, '--header', 'Accept: application/json'}
 	for _, a in ipairs(args) do all[#all + 1] = a end
 	return fetch(all, function(body, why, code)
 		local json = body and utils.parse_json(body)

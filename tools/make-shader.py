@@ -34,7 +34,7 @@ vec4 hook() {{
 """
 
 
-OUT.write_text(f"""// Aura glass: blurs the picture behind the interface. Made by tools/make-shader.py.
+OUT.write_text(f"""// mpv-aura-osd glass: blurs the picture behind the interface. Made by tools/make-shader.py.
 // The tint, rim and shadow follow the glass of Smooth (https://github.com/fursonek/smooth, MIT or Apache-2.0).
 
 {head}

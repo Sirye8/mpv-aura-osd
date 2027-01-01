@@ -1,4 +1,4 @@
-"""Build the two fonts Aura ships, and the Lua tables that go with them.
+"""Build the two fonts mpv-aura-osd ships, and the Lua tables that go with them.
 
 usage: python tools/make-fonts.py <Inter ttf folder> <FluentSystemIcons-Regular.ttf> <FluentSystemIcons-Filled.ttf>
 
@@ -20,7 +20,7 @@ TEXT = [*range(0x20, 0x7F), *range(0xA0, 0x250), *range(0x2B0, 0x300), *range(0x
         *range(0x400, 0x530), *range(0x1E00, 0x1F00), *range(0x2010, 0x2028), *range(0x2030, 0x203B),
         0x20AC, 0x2116, 0x2122, 0x2190, 0x2191, 0x2192, 0x2193, 0x2212, 0x00D7]
 
-# name in Aura -> name in Fluent; a leading * takes the filled style
+# name in mpv-aura-osd -> name in Fluent; a leading * takes the filled style
 ICONS = {
     "menu": "navigation_24", "subtitles": "closed_caption_24", "audio": "headphones_sound_wave_24", "video": "video_clip_24",
     "profiles": "options_24", "settings": "settings_24", "playlist": "text_bullet_list_24", "chapters": "bookmark_24",

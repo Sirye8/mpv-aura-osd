@@ -1,4 +1,4 @@
--- Aura: a floating glass interface for mpv. GPL-3.0-or-later, see LICENSE and NOTICE.
+-- mpv-aura-osd: a floating glass interface for mpv. GPL-3.0-or-later, see LICENSE and NOTICE.
 local mp = require('mp')
 local options = require('mp.options')
 local A = require('lib/app')

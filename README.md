@@ -1,4 +1,4 @@
-<h1 align="center">Aura</h1>
+<h1 align="center">mpv-aura-osd</h1>
 
 <p align="center">
   A floating glass interface for mpv with springy motion, inspired by Smooth and uosc.
@@ -19,15 +19,15 @@
 </p>
 
 <p align="center">
-  <img src="screenshots/controls.jpg" alt="Aura's controls over a film: a full-width timeline and three glass panels with buttons below it" width="860">
+  <img src="screenshots/controls.jpg" alt="mpv-aura-osd's controls over a film: a full-width timeline and three glass panels with buttons below it" width="860">
 </p>
 
 > [!NOTE]
-> Aura has no release yet, so expect rough edges. I have only tested it on Windows.
+> mpv-aura-osd has no release yet, so expect rough edges. I have only tested it on Windows.
 
 ## Why
 
-I like how much uosc can do and how [Smooth](https://github.com/fursonek/smooth) looks and moves. Aura is my try at having both in mpv. It is written from scratch in Lua with one shader for the glass, so there is no extra program to run.
+I like how much uosc can do and how [Smooth](https://github.com/fursonek/smooth) looks and moves. mpv-aura-osd is my try at having both in mpv. It is written from scratch in Lua with one shader for the glass, so there is no extra program to run.
 
 ## Highlights
 
@@ -40,7 +40,7 @@ I like how much uosc can do and how [Smooth](https://github.com/fursonek/smooth)
 - **Settings in the player.** Colors, glass, size, motion and which buttons go where. You see each change right away, and it is saved to `aura.conf`.
 - **Made for streams too.** Switch the quality of a video, reload it, or catch up with a live stream.
 - **Subtitles from OpenSubtitles.com.** Search by file or by name without leaving the player. For now you need your own free key.
-- **Works with scripts made for uosc.** Their menus and buttons open in Aura, and so do your `uosc/...` keys.
+- **Works with scripts made for uosc.** Their menus and buttons open in mpv-aura-osd, and so do your `uosc/...` keys.
 - **Light when idle.** Hidden, it stays under 2% of one CPU core on my laptop, and the shader doesn't run at all.
 
 ## Install

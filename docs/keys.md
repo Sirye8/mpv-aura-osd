@@ -6,7 +6,7 @@ Put any of these on a key in `input.conf`:
 Ctrl+o  script-binding aura/open-file
 ```
 
-Aura only takes one key for itself: the right mouse button, which opens the menu. If your `input.conf` uses that button, yours wins. You can also turn it off with `right_click_menu=no`.
+mpv-aura-osd only takes one key for itself: the right mouse button, which opens the menu. If your `input.conf` uses that button, yours wins. You can also turn it off with `right_click_menu=no`.
 
 ## Menus
 
@@ -27,7 +27,7 @@ Aura only takes one key for itself: the right mouse button, which opens the menu
 | `picture` | Aspect ratio, zoom, colors |
 | `audio-device` | Where the sound goes |
 | `keybinds` | Search through every key and command |
-| `settings` | Aura's settings |
+| `settings` | mpv-aura-osd's settings |
 
 Press the same key again to close a menu.
 

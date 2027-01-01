@@ -1,4 +1,4 @@
--- For scripts and keys made for uosc: passes what they send to Aura. Does nothing when uosc itself is there.
+-- For scripts and keys made for uosc: passes what they send to mpv-aura-osd. Does nothing when uosc itself is there.
 local mp = require('mp')
 if mp.get_script_name() ~= 'uosc' then return end
 
@@ -7,7 +7,7 @@ for _, name in ipairs({'open-menu', 'update-menu', 'select-menu-item', 'close-me
 	mp.register_script_message(name, function(...) mp.commandv('script-message-to', 'aura', name, ...) end)
 end
 
--- Bindings that go by another name in Aura.
+-- Bindings that go by another name in mpv-aura-osd.
 local other = {next = 'next-now', prev = 'prev-now', ['toggle-title'] = 'flash-title', ['flash-top-bar'] = 'flash-ui', ['flash-volume'] = 'flash-ui', ['flash-speed'] = 'flash-ui', ['flash-progress'] = 'flash-ui', ['toggle-progress'] = 'toggle-ui'}
 for _, name in ipairs({'menu', 'menu-blurred', 'subtitles', 'audio', 'video', 'playlist', 'chapters', 'editions', 'audio-device', 'stream-quality', 'open-file', 'items', 'keybinds', 'profiles',
 	'download-subtitles', 'load-subtitles', 'load-audio', 'load-video', 'next', 'prev', 'first', 'last', 'next-file', 'prev-file', 'first-file', 'last-file', 'shuffle', 'delete-file-next',

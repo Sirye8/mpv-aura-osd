@@ -1,8 +1,8 @@
 # For scripts
 
-Aura answers to the same messages as uosc, so a script made for uosc needs no change. The file `scripts/uosc.lua` passes on what is sent to `uosc` and sends out the `uosc-version` message that scripts look for. If uosc itself is installed, that file does nothing.
+mpv-aura-osd answers to the same messages as uosc, so a script made for uosc needs no change. The file `scripts/uosc.lua` passes on what is sent to `uosc` and sends out the `uosc-version` message that scripts look for. If uosc itself is installed, that file does nothing.
 
-To talk to Aura directly, send the same messages to `aura`.
+To talk to mpv-aura-osd directly, send the same messages to `aura`.
 
 ## Opening a menu
 
@@ -29,14 +29,14 @@ mp.commandv('script-message-to', 'aura', 'open-menu', utils.format_json({
 }))
 ```
 
-Without `callback`, Aura runs the `value` of the item as a command and closes the menu.
+Without `callback`, mpv-aura-osd runs the `value` of the item as a command and closes the menu.
 
-The [uosc documentation](https://github.com/tomasklaen/uosc#user-content-message-handlers) describes the whole format. Aura reads these fields:
+The [uosc documentation](https://github.com/tomasklaen/uosc#user-content-message-handlers) describes the whole format. mpv-aura-osd reads these fields:
 
 - Menus: `type`, `id`, `title`, `items`, `selected_index`, `footnote`, `keep_open`, `callback`, `item_actions`, `bind_keys`, `search_style`, `search_debounce` (only `submit`), `search_suggestion`, `on_search`, `on_paste`, `on_move`, `on_close`
 - Items: `title`, `hint`, `icon`, `value`, `active`, `keep_open`, `selectable`, `bold`, `muted`, `separator`, `align` (only `center`), `actions`, `id`, `items`
 
-Icons go by the names of Material icons, as in uosc. Aura has the common ones and leaves out those it doesn't know.
+Icons go by the names of Material icons, as in uosc. mpv-aura-osd has the common ones and leaves out those it doesn't know.
 
 ## Messages
 
@@ -47,11 +47,11 @@ Icons go by the names of Material icons, as in uosc. Aura has the common ones an
 | `select-menu-item <type> <index> [menu-id]` | Moves the choice |
 | `close-menu [type]` | Closes it |
 | `show-submenu <id>` | Opens the main menu at a page |
-| `show-menu <name>` | Opens one of Aura's own menus, by the names in [keys.md](keys.md) |
+| `show-menu <name>` | Opens one of mpv-aura-osd's own menus, by the names in [keys.md](keys.md) |
 | `set-button <name> <json>` | Makes a button, or removes it when the JSON is empty |
-| `overwrite-binding <name> <command>` | Runs your command in place of one of Aura's |
+| `overwrite-binding <name> <command>` | Runs your command in place of one of mpv-aura-osd's |
 | `disable-elements <your-name> <list>` | Hides `controls`, `volume` or `top_bar` until you send an empty list |
-| `flash-elements`, `toggle-elements`, `set-min-visibility <0 or 1>` | Shows the controls. Aura always shows all of them |
+| `flash-elements`, `toggle-elements`, `set-min-visibility <0 or 1>` | Shows the controls. mpv-aura-osd always shows all of them |
 | `say <text> [icon]` | Shows a line in the small pill |
 
 ## Adding a button

@@ -1,13 +1,13 @@
-Aura is free software: you can redistribute it and/or modify it under the terms
+mpv-aura-osd is free software: you can redistribute it and/or modify it under the terms
 of the GNU General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version.
 
-Aura is distributed in the hope that it will be useful, but WITHOUT ANY
+mpv-aura-osd is distributed in the hope that it will be useful, but WITHOUT ANY
 WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License along with
-Aura. If not, see <https://www.gnu.org/licenses/>.
+mpv-aura-osd. If not, see <https://www.gnu.org/licenses/>.
 
 Copyright (c) 2026 Youssef M. (Sirye8).
 
@@ -41,4 +41,4 @@ Third-party components and sources:
 - Big Buck Bunny (Creative Commons Attribution 3.0)
   <https://peach.blender.org>
   Copyright (c) 2008 Blender Foundation
-  The film in the pictures in screenshots/ and .github/social.png. It is not part of Aura itself.
+  The film in the pictures in screenshots/ and .github/social.png. It is not part of mpv-aura-osd itself.
