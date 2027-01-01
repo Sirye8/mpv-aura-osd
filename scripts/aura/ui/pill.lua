@@ -11,7 +11,7 @@ local top = require('ui/top')
 local menu = require('ui/menu')
 local others = require('lib/others')
 local M = {}
-local show, width, up, swap, pop = motion.new(0), motion.new(0), motion.new(0), motion.new(1), motion.new(0)
+local show, width, height, up, swap, pop = motion.new(0), motion.new(0), motion.new(0), motion.new(0), motion.new(1), motion.new(0)
 local now, before
 local max, min, floor = math.max, math.min, math.floor
 
@@ -53,6 +53,38 @@ local kinds = {
 			if d and d > 0 then line(x0, cy, x1 - x0, pos / d) end
 		end
 	end,
+	-- Something between two ends, which fills from the middle when that is where it starts.
+	level = function(name, v, low, high, label)
+		local s = A.s
+		local nw = text.width(name, 14 * s)
+		v = (v - low) / (high - low)
+		if now and now.level and show.x > 0.05 then motion.go(M.other, v, 'follow', 0.001) else motion.put(M.other, v) end
+		return nw + 210 * s, function(x, cy, w)
+			local t = A.theme
+			draw.text(x + 18 * s, cy, 4, 14 * s, name, t.ink, t.dim)
+			local x0, full = x + nw + 32 * s, w - nw - 92 * s
+			if low < 0 then
+				draw.box(x0, cy - 2.5 * s, x0 + full, cy + 2.5 * s, 2.5 * s, t.wash, t.track)
+				local a, b = x0 + full * min(0.5, M.other.x), x0 + full * max(0.5, M.other.x)
+				draw.box(a - s, cy - 2.5 * s, b + s, cy + 2.5 * s, 2.5 * s, t.accent, 1)
+			else line(x0, cy, full, M.other.x) end
+			draw.text(x + w - 18 * s, cy, 6, 14 * s, label, t.ink, 1, true)
+		end, nil, true
+	end,
+	lines = function(list)
+		local s, size = A.s, 13.5 * A.s
+		local most, w = max(3, floor((A.h - 60 * s) / (20 * s))), 0
+		local shown = {}
+		for i, l in ipairs(list) do
+			if i > most then shown[most] = '…' break end
+			shown[i] = text.fit(l, size, false, A.w * 0.7)
+			w = max(w, text.width(shown[i], size))
+		end
+		local h = #shown * 20 * s + 22 * s
+		return w + 36 * s, function(x, cy)
+			for i, l in ipairs(shown) do draw.text(x + 18 * s, cy - h / 2 + 11 * s + (i - 0.5) * 20 * s, 4, size, l, A.theme.ink, 1) end
+		end, h
+	end,
 	pause = function()
 		local s = A.s
 		return 48 * s, function(x, cy, w) draw.icon(A.p.pause and 'pause' or 'play', x + w / 2, cy, 22 * s * (1 + 0.3 * pop.x), A.theme.ink, 1) end
@@ -73,7 +105,7 @@ local kinds = {
 		end
 	end,
 }
-M.level = motion.new(0)
+M.level, M.other = motion.new(0), motion.new(0)
 
 -- `key` tells whether this is the same thing again; then nothing is swapped, only kept longer.
 function M.say(kind, key, duration, ...)
@@ -82,7 +114,7 @@ function M.say(kind, key, duration, ...)
 		local v = A.p.volume / max(100, A.p.volume_max)
 		if show.x < 0.05 then motion.put(M.level, v) else motion.go(M.level, v, 'follow', 0.001) end
 	end
-	local w, paint = kinds[kind](...)
+	local w, paint, h, level = kinds[kind](...)
 	if not now or now.key ~= key or show.to == 0 then
 		if now and show.x > 0.2 then
 			before = now
@@ -92,12 +124,14 @@ function M.say(kind, key, duration, ...)
 			before = nil
 			motion.put(swap, 1)
 			motion.put(width, w)
+			motion.put(height, h or 44 * A.s)
 		end
 	else
 		motion.kick(pop, 6, 'bounce')
 	end
-	now = {key = key, paint = paint}
+	now = {key = key, paint = paint, level = level}
 	motion.go(width, w, 'panel', 0.1)
+	motion.go(height, h or 44 * A.s, 'panel', 0.1)
 	motion.go(show, 1, 'near', 0.002)
 	timer:kill()
 	timer.timeout = duration or A.opt.event_duration
@@ -116,7 +150,7 @@ function M.draw()
 	local v = show.x
 	if v <= 0.003 or not now then return end
 	local s = A.s
-	local h, w = 44 * s, max(44 * s, width.x)
+	local h, w = max(44 * s, height.x), max(44 * s, width.x)
 	-- Next to the bar or the title while they are there.
 	local low = A.opt.event_pill_position == 'bottom'
 	local lift = low and (bar.on and A.h - bar.top + 10 * s or 22 * s) or (top.buttons.on and 66 * s or 18 * s)
@@ -134,8 +168,9 @@ function M.draw()
 	local cx, cy, dy = x + w / 2, y + h / 2, (1 - v) * (up.x + h + 14 * s) * (low and 1 or -1)
 	local k = v < 1 and 0.4 + 0.6 * v or 1 + 0.5 * (v - 1)
 	draw.place(cx, cy, k, 0, dy)
-	glass.pane(x, y, w, h, h / 2, 1)
-	draw.clip(x, y, x + w, y + h, h / 2)
+	local r = min(h / 2, 22 * s)
+	glass.pane(x, y, w, h, r, 1)
+	draw.clip(x, y, x + w, y + h, r)
 	if before and swap.x < 0.98 then
 		draw.place(cx, cy, k, 0, dy, 1 - min(1, swap.x * 1.6))
 		before.paint(x, cy, w)

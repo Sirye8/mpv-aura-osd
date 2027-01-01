@@ -17,6 +17,7 @@ local menu = require('ui/menu')
 local config = require('lib/config')
 local cards = require('ui/cards')
 local link = require('lib/link')
+local messages = require('lib/messages')
 local skips = require('lib/skips')
 local start = require('ui/start')
 local around = require('ui/around')
@@ -724,7 +725,7 @@ mp.register_event('end-file', function()
 	A.request()
 end)
 mp.register_event('seek', function()
-	if calm() and not bar.on and not timeline.drag then pill.say('seek', 'seek') end
+	if calm() and not bar.on and not timeline.drag and mp.get_time() > (messages.more or 0) then pill.say('seek', 'seek') end
 	A.request()
 end)
 mp.register_event('playback-restart', function() A.request() end)
@@ -778,6 +779,7 @@ function A.apply()
 	if not opt.full_frame_rate then calm_down() end
 	pace()
 	mp.set_property('osd-bar', opt.event_pill and 'no' or osd_bar)
+	messages.apply()
 	if right ~= opt.right_click_menu then
 		right = opt.right_click_menu
 		api.right_click(right)

@@ -252,6 +252,7 @@ end)
 page('Behavior', 'sliders', function()
 	return {
 		toggle('Show events in a pill', 'event_pill', 'Volume, seeking, tracks and so on'),
+		toggle('Also what mpv writes itself', 'mpv_messages', 'Messages of every key, and the lists of mpv, in this style'),
 		toggle('Show the title on open', 'title_on_load'),
 		toggle('Lift subtitles', 'move_subtitles', 'Above the controls while those are there'),
 		toggle('Names of buttons', 'tooltips'),

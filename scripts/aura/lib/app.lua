@@ -14,7 +14,7 @@ local A = {
 		right = 'speed,quality,loop-playlist,loop-file,playlist,settings,fullscreen', volume = 'right', top_bar = 'no-border',
 		progress = 'windowed', progress_size = 2, proximity_in = 75, proximity_out = 150,
 		-- Behaviour
-		event_pill = true, event_pill_position = 'top', event_duration = 1.4, move_subtitles = true, title_on_load = true, tooltips = true, click_to_pause = false, right_click_menu = true,
+		event_pill = true, mpv_messages = true, event_pill_position = 'top', event_duration = 1.4, move_subtitles = true, title_on_load = true, tooltips = true, click_to_pause = false, right_click_menu = true,
 		search_as_you_type = true, menu_from_input_conf = false, open_folder = '~/', show_hidden = false,
 		duration = 'remaining', clock = '24', volume_step = 1, speed_step = 0.1, timeline_step = 5,
 		chapter_ranges = 'openings:30abf9,endings:30abf9,intros:3fd0b6,previews:3fd0b6,recaps:f5b34a,sponsors:5fd37a', full_frame_rate = true,

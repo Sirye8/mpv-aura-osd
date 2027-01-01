@@ -63,6 +63,12 @@ Press the same key again to close a menu.
 | `toggle-ui`, `flash-ui` | Keeps the controls on screen, or shows them for a moment |
 | `flash-title` | Shows the title |
 
+## What mpv writes itself
+
+Messages of mpv, like the one for volume or for a key in your `input.conf`, show up in the same pill as everything else. The keys mpv has for its own lists, such as `g-p` for the playlist, open the menus here. Turn `mpv_messages` off to get the messages of mpv back.
+
+Text that another script writes with `mp.osd_message` can't be moved. It only gets the same font.
+
 ## In a menu
 
 | Key | Does |
