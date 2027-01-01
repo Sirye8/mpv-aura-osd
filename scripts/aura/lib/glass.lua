@@ -52,11 +52,15 @@ local function rim(x0, y0, x1, y1, r, o, cut)
 	draw.raw(x0 + t, y0 + t, x1 - t, y1 - t, r - t, 'FFFFFF', 0, format('\\1a&HFF&\\bord%.2f\\3c&HFFFFFF&\\3a&H%02X&%s', t, math.floor((1 - a) * 255), cut or ''))
 end
 
+local function shade(x0, y0, x1, y1, r, o, cut)
+	draw.raw(x0 - scale, y0 + 3 * scale, x1 + scale, y1 + 5 * scale, r + scale, '000000', 0.3 * M.shadow * palette.shadow * o, format('\\blur%.1f%s', 7 * scale, cut or ''))
+end
+
 local function by_hand(x0, y0, x1, y1, r, o, cut)
 	local solid = M.mode == 'solid'
 	local body = solid and 1 or (cut and max(M.glow and (palette.dark and 0.5 or 0.86) or 0, (palette.body[1] + palette.body[2]) / 2) or max(0.62, palette.body[2]))
 	if M.shadow > 0 then
-		draw.raw(x0 - scale, y0 + 3 * scale, x1 + scale, y1 + 5 * scale, r + scale, '000000', 0.3 * M.shadow * palette.shadow * o, format('\\blur%.1f%s', 7 * scale, cut or ''))
+		shade(x0, y0, x1, y1, r, o, cut)
 	end
 	draw.raw(x0, y0, x1, y1, r, solid and palette.surface or palette.flat, body * o, cut)
 	-- The rim, as a line inside the edge.
@@ -78,8 +82,12 @@ function M.pane(x, y, w, h, r, o, over)
 		-- A lot of text needs a calmer ground than a few icons.
 		if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
 		-- Drawn signs can cover the whole picture, and this glass with it.
-		local signs = M.signs.x > 0.5 and 0.98 * o or 0
+		local signs = (M.signs.x > 0.5 or M.hold and M.behind.ready()) and 0.98 * o or 0
 		if signs > 0 then
+			-- Without the shader there is no shadow either.
+			if M.rests and M.shadow > 0 then
+				draw.raw(x0 - scale, y0 + 2 * scale, x1 + scale, y1 + 4 * scale, r + scale, '000000', min(1, 0.62 * M.shadow * palette.shadow) * o, format('\\blur%.1f', 8 * scale))
+			end
 			if M.behind and M.behind.pane(x0, y0, x1, y1, r, o, palette) then
 				if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
 				rim(x0, y0, x1, y1, r, o)
@@ -110,7 +118,7 @@ end
 -- The options for the shader, or nil where there is none.
 function M.finish()
 	-- The shader stays in the list, so it has to be told to rest.
-	if not M.live then return used and 'aura_n=0' or nil end
+	if not M.live or M.rests then return used and 'aura_n=0' or nil end
 	used = true
 	for i = #panes, count + 1, -1 do panes[i] = nil end
 	local t, b = palette.tint[1], palette.tint[2]

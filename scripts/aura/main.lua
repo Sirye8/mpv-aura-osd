@@ -37,7 +37,7 @@ local max, min, abs, ceil = math.max, math.min, math.abs, math.ceil
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
-local put_subs, keep_apart, on_line, weigh_signs
+local make_room, put_subs, keep_apart, on_line, weigh_signs
 local position, told_time
 
 -- Windows wakes programs 64 times a second unless they ask for better, which we do while something moves.
@@ -82,26 +82,53 @@ local function send(command)
 	mp.command_native_async(command, replied)
 end
 
+local behind = require('lib/behind')
+glass.behind = behind
 -- mpv runs the shader for screenshots as well. It leaves them alone by their size, but a film can have the size of the
 -- window, and then the glass has to go away for a moment. That can be seen, so it's only for pictures that are kept.
-local function veil(on) if sent_glass and glass.live and glass.same then send({'change-list', 'glsl-shader-opts', 'add', on and sent_glass or 'aura_n=0'}) end end
+local function veil(on) if sent_glass and glass.live and glass.same and not glass.rests then send({'change-list', 'glsl-shader-opts', 'add', on and sent_glass or 'aura_n=0'}) end end
 function A.grab_now(what)
 	-- Waited for, or the grab could overtake it.
-	if sent_glass and glass.live and glass.same then mp.command_native({'change-list', 'glsl-shader-opts', 'add', 'aura_n=0'}) end
+	if sent_glass and glass.live and glass.same and not glass.rests then mp.command_native({'change-list', 'glsl-shader-opts', 'add', 'aura_n=0'}) end
 	local shot = mp.command_native({name = 'screenshot-raw', flags = what, format = 'bgr0'})
 	veil(true)
 	return shot
 end
--- A screenshot that is saved is taken from another thread, which needs a moment to begin. No frame is drawn until then.
+-- A screenshot that is saved is taken from another thread, and nobody says when. So while it is made the panels get the
+-- glass that is used above signs, which is ours to draw and not in the picture, and the shader rests.
+local holds = 0
+local function let_go()
+	holds = holds - 1
+	if holds > 0 then return end
+	glass.hold, glass.rests = false, false
+	weigh_signs()
+	A.request()
+end
 function A.screenshot(flags, done)
-	local function take() mp.command_native_async({name = 'screenshot', flags = flags, _flags = {'no-osd'}}, done or function() end) end
-	if not (glass.live and glass.same) then return take() end
-	busy = busy + 1
-	veil(false)
-	-- mpv can hold on to the old options until it has drawn once more.
-	mp.add_timeout(0.035, function()
-		take()
-		mp.add_timeout(0.03, function() veil(true) replied() end)
+	local function take()
+		mp.command_native_async({name = 'screenshot', flags = flags, _flags = {'no-osd'}}, function(...)
+			if done then done(...) end
+		end)
+	end
+	if not (glass.live and glass.same) or glass.count() == 0 then return take() end
+	holds = holds + 1
+	glass.hold = true
+	behind.start(true)
+	local began = mp.get_time()
+	local wait
+	wait = mp.add_periodic_timer(0.015, function()
+		if not behind.ready() and mp.get_time() - began < 0.5 then return end
+		wait:kill()
+		glass.rests = true
+		A.request()
+		-- Until mpv has drawn without it. The small picture for the card is taken first, then the big one, which begins
+		-- long before the time is up.
+		mp.add_timeout(0.07, function()
+			A.kept = {at = mp.get_time(), shot = mp.command_native({name = 'screenshot-raw', flags = flags, format = 'bgr0'})}
+			take()
+			mp.add_timeout(0.35, let_go)
+			mp.add_timeout(8, function() A.kept = nil end)
+		end)
 	end)
 end
 
@@ -166,6 +193,8 @@ function frame()
 	menu.draw()
 	around.cover()
 
+	-- The bar has its place only now when it was never there before.
+	make_room()
 	local shader, ass = glass.finish(), draw.finish()
 	keep_apart(glass.live and glass.count() > 0)
 	if on_line() then weigh_signs() end
@@ -421,15 +450,13 @@ end
 -- is glass. mpv-rich-presence does the same, so whoever still has glass takes over when the other one is done.
 local apart, blended = false, nil
 -- Whether a sign with drawings is there. The text of one can be a megabyte, so it is only read while there is glass.
-local behind = require('lib/behind')
-glass.behind = behind
 local sign, under = nil, false
 function weigh_signs(new)
 	local drawn = sign and sign:find('\\p[1-9]') and true or false
 	glass.lines = not drawn and sign ~= nil and sign ~= '' and under
 	if drawn or glass.lines then
 		if not behind.on then behind.start() elseif new then behind.look() end
-	else behind.stop() end
+	elseif not glass.hold then behind.stop() end
 	local to = drawn and 1 or 0
 	if glass.signs.x ~= to then motion.put(glass.signs, to) A.request() end
 end
@@ -459,7 +486,7 @@ mp.observe_property('blend-subtitles', 'string', function(_, v)
 	if apart and v and v ~= 'no' then blended = v set('blend-subtitles', 'no') end
 end)
 
-local function make_room()
+function make_room()
 	-- Before it was laid out for the first time it has no place yet.
 	local h = bar.on and A.h > 0 and bar.top > 0 and (A.h - bar.top) / A.h or 0
 	local above = top.title.on and A.h > 0 and 54 * A.s / A.h or 0

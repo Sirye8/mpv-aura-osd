@@ -10,7 +10,7 @@ local max, min, floor, format = math.max, math.min, math.floor, string.format
 local W, H = 48, 27
 local was, is -- colors before and now
 local melt = motion.new(1)
-local busy, slow, last = false, 2, -9
+local busy, slow, last, plain = false, 2, -9, false
 
 -- Takes the tint of the glass off again. Only roughly, which is enough for a blur.
 local function bare(r, g, b, t, palette)
@@ -21,7 +21,8 @@ local function bare(r, g, b, t, palette)
 	return (l + (r - l) / s) * 255, (l + (g - l) / s) * 255, (l + (b - l) / s) * 255
 end
 
-local function patches(shot, panes, palette)
+-- With `as_is` nothing lies on the glass, so what is seen of it is what it has to look like.
+local function patches(shot, panes, palette, as_is)
 	local ok, ffi = pcall(require, 'ffi')
 	if not ok or not shot or not shot.data or shot.w < 64 or shot.h < 64 then return end
 	local src = ffi.cast('const uint8_t*', shot.data)
@@ -30,6 +31,7 @@ local function patches(shot, panes, palette)
 	for y = 0, H - 1 do
 		for x = 0, W - 1 do
 			local b, g, r = 0, 0, 0
+			local gb, gg, gr, on_glass = 0, 0, 0, 0
 			for j = 0, 5 do
 				local py = floor((y + (j + 0.5) / 6) * ch)
 				local line = py * shot.stride
@@ -38,12 +40,16 @@ local function patches(shot, panes, palette)
 					local at = line + px * 4
 					local b1, g1, r1 = src[at], src[at + 1], src[at + 2]
 					for _, p in ipairs(panes) do
-						if px >= p[1] and px < p[3] and py >= p[2] and py < p[4] then r1, g1, b1 = bare(r1, g1, b1, (py - p[2]) / (p[4] - p[2]), palette) break end
+						if px >= p[1] and px < p[3] and py >= p[2] and py < p[4] then
+							gr, gg, gb, on_glass = gr + r1, gg + g1, gb + b1, on_glass + 1
+							r1, g1, b1 = bare(r1, g1, b1, (py - p[2]) / (p[4] - p[2]), palette)
+							break
+						end
 					end
 					b, g, r = b + b1, g + g1, r + r1
 				end
 			end
-			rough[y * W + x] = {r / 9180, g / 9180, b / 9180}
+			rough[y * W + x] = as_is and on_glass > 0 and {gr / on_glass / 255, gg / on_glass / 255, gb / on_glass / 255, true} or {r / 9180, g / 9180, b / 9180}
 		end
 	end
 	for y = 0, H - 1 do
@@ -55,7 +61,8 @@ local function patches(shot, panes, palette)
 					r, g, b, n = r + c[1] * k, g + c[2] * k, b + c[3] * k, n + k
 				end
 			end
-			soft[y * W + x] = {r / n, g / n, b / n}
+			local own = rough[y * W + x]
+			soft[y * W + x] = own[4] and own or {r / n, g / n, b / n}
 		end
 	end
 	return soft
@@ -76,19 +83,19 @@ function M.look()
 	mp.command_native_async({name = 'screenshot-raw', flags = 'subtitles', format = 'bgr0'}, function(ok, shot)
 		busy = false
 		if not M.on then return end
-		local new = ok and patches(shot, panes, palette)
+		local new = ok and patches(shot, panes, palette, plain)
 		if new then
 			-- What is half melted now is where the next one starts.
 			if is and was and melt.x < 0.99 then for i = 0, W * H - 1 do local a, b = was[i], is[i] for c = 1, 3 do a[c] = a[c] + (b[c] - a[c]) * melt.x end end
 			else was = is end
 			-- The first one comes a moment after the sign. Until then the glass is dark, so it starts from there.
-			if not was then
+			if not was and plain then motion.put(melt, 1)
+			elseif not was then
 				was = {}
 				for i = 0, W * H - 1 do was[i] = {0.03, 0.03, 0.03} end
 			end
 			is = new
-			motion.put(melt, 0)
-			motion.go(melt, 1, 'fade', 0.01)
+			if was then motion.put(melt, 0) motion.go(melt, 1, 'fade', 0.01) end
 			A.request()
 		end
 		-- A slow computer is asked less often.
@@ -96,7 +103,9 @@ function M.look()
 		if not A.p.pause then again.timeout = slow again:resume() end
 	end)
 end
-function M.start() if not M.on then M.on, last = true, -9 M.look() end end
+-- `still` is for glass that is already there, with nothing on it: no dark start.
+function M.start(still) if not M.on then M.on, last, plain = true, -9, still M.look() end end
+function M.ready() return is ~= nil and melt.x > 0.97 end
 function M.stop() M.on, was, is = false, nil, nil again:kill() end
 mp.register_event('playback-restart', function() if M.on then M.look() end end)
 mp.observe_property('pause', 'bool', function() if M.on then M.look() end end)
@@ -106,6 +115,10 @@ local function color(c, d, palette, t, white)
 	if d and melt.x < 1 then
 		local k = max(0, melt.x)
 		r, g, b = d[1] + (r - d[1]) * k, d[2] + (g - d[2]) * k, d[3] + (b - d[3]) * k
+	end
+	if c[4] then
+		local function whole(v) return floor(max(0, min(1, v)) * 255 + 0.5) end
+		return format('%02X%02X%02X', whole(b), whole(g), whole(r))
 	end
 	-- The same as in the shader.
 	local l = 0.2126 * r + 0.7152 * g + 0.0722 * b

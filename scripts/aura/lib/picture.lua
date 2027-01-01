@@ -8,7 +8,7 @@ local max, min, floor = math.max, math.min, math.floor
 function M.take(path, what)
 	local ok, ffi = pcall(require, 'ffi')
 	if not ok then return false end
-	local shot = A.grab_now(what or 'video')
+	local shot = A.kept and what and A.kept.shot or A.grab_now(what or 'video')
 	if not shot or not shot.data or shot.w < 16 or shot.h < 16 then return false end
 	local W, H = M.W, M.H
 	local src = ffi.cast('const uint8_t*', shot.data)
