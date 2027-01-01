@@ -58,6 +58,8 @@ Icons go by the names of Material icons, as in uosc. mpv-aura-osd has the common
 
 While [mpv-rich-presence](https://github.com/Sirye8/mpv-rich-presence) runs too, `user-data/mpv-aura-osd/look` says how mpv-aura-osd looks at the moment: colors, glass, sizes, rounding, font, springs, and the options they come from. It changes as soon as an option does. These are the values it is going to have: on screen, one look turns into the next with the spring in `springs.morph`, and the other panel does the same at the same time. Options that are set together arrive together.
 
+`user-data/mpv-aura-osd/private` has the `path` of the file that is open and `on`, which is true after someone made it private in mpv-aura-osd.
+
 `script-message-to aura set-look <option> <value>` changes one of these options and saves it, the same as doing it in the settings. It takes the options about looks and motion, and refuses the rest.
 
 ## Adding a button

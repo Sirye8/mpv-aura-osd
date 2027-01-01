@@ -72,7 +72,7 @@ local function save(leaving)
 		if i > KEEP then db():set(list[i].key, nil) end
 	end
 end
-mp.add_hook('on_unload', 50, function() save(true) A.private = nil end)
+mp.add_hook('on_unload', 50, function() save(true) A.private = nil link.hush() end)
 mp.register_event('file-loaded', function() since = mp.get_time() end)
 -- So that little is lost when the computer goes down.
 mp.add_periodic_timer(120, function() if A.p.loaded and not A.p.pause then save() end end)
@@ -85,6 +85,7 @@ end
 -- For the file that is open, until it is closed.
 function M.private(on)
 	A.private = on or nil
+	link.hush()
 	if not on then return end
 	local key = files.current()
 	M.remove(key)

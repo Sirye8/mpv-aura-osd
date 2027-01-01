@@ -320,6 +320,7 @@ function M.load(hook, path)
 		if not t then return give_up(hook, why) end
 		opening = nil
 		A.private = private
+		require('lib/link').hush()
 		local f = t.files[index + 1]
 		if not f then return give_up(hook, 'That file is not in the torrent') end
 		if not M.open or M.open.torrent ~= t then M.numbers = nil end

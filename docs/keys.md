@@ -60,7 +60,7 @@ Press the same key again to close a menu.
 | `save-clip` | Saves the part that is marked for a clip |
 | `skip` | Skips the opening, ending, recap or sponsor that is playing |
 | `bookmark` | Keeps this moment |
-| `private` | Does not remember this file, and looks nothing up about it |
+| `private` | Does not remember this file, and looks nothing up about it. mpv-rich-presence hears about it too |
 | `music-view`, `lyrics` | Turns the music view or the lyrics on and off |
 | `visualizer` | The next visualizer |
 | `lyrics-earlier`, `lyrics-later` | Moves the lyrics of this song by 0.1 seconds |

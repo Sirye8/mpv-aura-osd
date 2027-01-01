@@ -18,6 +18,7 @@ mp.observe_property(theirs .. '/link', 'native', function(_, v)
 	if on == M.on then return end
 	M.on = on
 	M.look()
+	M.hush()
 	A.request()
 end)
 -- `changed` functions hear about every new answer.
@@ -56,6 +57,8 @@ local function put(name, v)
 	told[name] = s
 	mp.set_property_native(ours .. '/' .. name, v)
 end
+-- Whether the file that is open was made private here, so that it stops telling others about it too.
+function M.hush() if M.on then put('private', {path = mp.get_property('path') or '', on = A.private == true}) end end
 -- Where our menu and questions are, so that its own wait or keep away. Told once they have come to rest.
 local boxes = {}
 function M.box(x, y, w, h) if M.on then boxes[#boxes + 1] = {math.floor(x), math.floor(y), math.ceil(x + w), math.ceil(y + h)} end end
