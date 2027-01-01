@@ -21,11 +21,11 @@ function A.act(name) do_or(name, menus().act[name]) end
 --[[ Keys ]]
 
 for _, name in ipairs({'menu', 'subtitles', 'audio', 'video', 'playlist', 'chapters', 'editions', 'audio-device', 'stream-quality', 'stream', 'open-file', 'open-link', 'items', 'keybinds', 'profiles',
-	'picture', 'settings', 'download-subtitles', 'load-subtitles', 'load-audio', 'load-video'}) do
+	'picture', 'settings', 'download-subtitles', 'load-subtitles', 'load-audio', 'load-video', 'open-folder', 'history'}) do
 	mp.add_key_binding(nil, name, function() A.menu(name) end)
 end
 for _, name in ipairs({'next', 'prev', 'first', 'last', 'next-file', 'prev-file', 'first-file', 'last-file', 'shuffle', 'delete-file-next', 'delete-file-prev', 'delete-file-quit',
-	'show-in-directory', 'open-config-directory', 'copy-to-clipboard', 'paste', 'paste-to-open', 'paste-to-playlist', 'screenshot', 'reload', 'live'}) do
+	'show-in-directory', 'open-config-directory', 'copy-to-clipboard', 'paste', 'paste-to-open', 'paste-to-playlist', 'screenshot', 'reload', 'live', 'close-file', 'close-file-now'}) do
 	mp.add_key_binding(nil, name, function() A.act(name) end)
 end
 -- For keys made for uosc: Rich Presence has already had its say then.
@@ -195,6 +195,8 @@ message('close-menu', function(kind) if menu.is_open(kind ~= '' and kind or nil)
 message('show-submenu', function(id) menus().submenu(id) end)
 message('show-submenu-blurred', function(id) menus().submenu(id, {kind = 'pointer', x = A.mouse.x, y = A.mouse.y}) end)
 message('open-file-menu', function() A.menu('open-file') end)
+-- Coming back from a page of another script that our menu opened.
+message('menu-back', function() menus().show('menu') end)
 -- Any of our own menus by name, for scripts that don't want to know about bindings.
 message('show-menu', function(name) menus().show(name) end)
 
@@ -246,6 +248,8 @@ message('disable-elements', function(id, list)
 	A.reveal()
 	A.request()
 end)
+-- The key stays free for whoever wants it at any time; while the button is there, `skip_key` does the same.
+mp.add_key_binding(nil, 'skip', function() if not require('lib/skips').skip() then menus().say('info', 'Nothing to skip here') end end)
 mp.add_key_binding(nil, 'toggle-ui', function() M.pin(not A.pinned) end)
 mp.add_key_binding(nil, 'flash-ui', M.flash)
 mp.add_key_binding(nil, 'flash-timeline', M.flash)

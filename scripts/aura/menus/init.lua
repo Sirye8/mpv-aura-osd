@@ -184,15 +184,35 @@ function M.playlist()
 end
 function M.items() if A.p.playlist_count > 1 then return M.playlist() end return M['open-file']() end
 
+function M.history()
+	local history = require('lib/history')
+	return {title = 'History', type = 'history', width = 440, search = true, empty = 'Nothing yet', item_actions = {{name = 'remove', icon = 'remove'}}, build = function()
+		local items = {}
+		for _, e in ipairs(history.list()) do
+			items[#items + 1] = {title = e.title, hint = history.hint(e), icon = e.kind == 'audio' and 'music' or files.is_url(e.key) and 'globe' or 'video', value = e.key, copy = e.key, keep_open = false, run = function(ev)
+				if ev.action == 'remove' then history.remove(e.key) require('ui/start').collect() menu.refresh() else history.play(e, ev.ctrl and 'again') end
+			end}
+		end
+		if #items > 0 then
+			items[#items].separator = true
+			items[#items + 1] = {title = 'Clear the history', icon = 'remove', items = {
+				{title = 'Forget all of it', icon = 'check', run = function() history.clear() require('ui/start').collect() end},
+				{title = 'Keep it', icon = 'close', run = function() end},
+			}}
+		end
+		return items
+	end, foot = 'Ctrl starts from the beginning'}
+end
+
 --[[ Files ]]
 
 local icon_for = {video = 'video', audio = 'music', image = 'image', playlist = 'playlist', sub = 'subtitles', archive = 'folder'}
 
 -- One folder. `pick(path, event)` gets the file.
-local function browse(dir, kinds, pick, title, whole_folder)
+local function browse(dir, kinds, pick, title, whole_folder, only)
 	local data = {title = title, type = 'files', empty = 'Nothing to open here', width = 420, search = true}
 	local function go(to) return function()
-		local n = browse(to, kinds, pick, title, whole_folder)
+		local n = browse(to, kinds, pick, title, whole_folder, only)
 		data.items, data.dir = n.items, n.dir
 		menu.page().data.selected_index = n.selected_index
 		menu.page().query = ''
@@ -208,6 +228,10 @@ local function browse(dir, kinds, pick, title, whole_folder)
 	local items = {}
 	local current = files.current()
 	if up or files.windows then items[1] = {title = 'Up a folder', icon = 'arrow_up', keep_open = true, run = go(up or 'drives')} end
+	if only == 'folder' and #(list or {}) > 0 then
+		items[#items + 1] = {title = 'Play this folder', hint = #list .. (#list == 1 and ' file' or ' files'), icon = 'play', separator = true, run = function() A.run('loadfile', dir) end}
+		data.selected_index = #items
+	end
 	for _, n in ipairs(dirs or {}) do
 		local path = files.join(dir, n)
 		items[#items + 1] = {title = n, icon = 'folder', copy = path, keep_open = true, run = function(e)
@@ -242,6 +266,12 @@ M['open-file'] = function()
 	data.type = 'open-file'
 	data.foot = 'Ctrl adds to the playlist, Alt opens a whole folder'
 	data.on_paste = function(s) menu.close() A.run('loadfile', s) end
+	return data
+end
+M['open-folder'] = function()
+	local data
+	data = browse(start_folder(), {'video', 'audio', 'image'}, function(path) A.run('loadfile', path) end, 'Open a folder', true, 'folder')
+	data.type = 'open-folder'
 	return data
 end
 function M.load(kind)
@@ -404,6 +434,13 @@ end
 function act.paste() paste() end
 act['paste-to-open'] = function() paste('open') end
 act['paste-to-playlist'] = function() paste('add') end
+-- Leaves the film and goes to the start screen instead of closing the window.
+act['close-file-now'] = function()
+	mp.set_property('idle', 'yes')
+	mp.set_property('force-window', 'yes')
+	mp.command('stop')
+end
+act['close-file'] = function() if A.p.loaded then A.leave('script-binding ' .. A.name .. '/close-file-now', act['close-file-now']) end end
 function act.screenshot() A.run('no-osd', 'screenshot') say('camera', 'Screenshot saved') end
 function act.reload() require('menus/stream').reload() end
 function act.live() require('menus/stream').live() end
@@ -497,16 +534,35 @@ local function default_menu()
 	add(page_row('Playlist', 'playlist', 'playlist'))
 	add(page_row('Open a file', 'open', 'open-file'))
 	add(page_row('Open a link', 'globe', 'open-link'))
+	if A.opt.history then add(page_row('History', 'history', 'history')) end
 	items[#items].separator = true
 	if loaded then add({title = 'Tools', icon = 'sliders', open = tools}) end
 	add(page_row('Keys and commands', 'keyboard', 'keybinds'))
+	local link = require('lib/link')
+	if link.on then add({title = 'Rich presence', icon = 'person', run = function() link.open() end}) end
 	add({title = 'Settings', icon = 'settings', open = function() return require('menus/settings').menu() end})
+	if loaded then add({title = 'Close the file', icon = 'home', hint = keys_of('close-file'), run = act['close-file']}) end
 	add({title = 'Quit', icon = 'power', run = function() A.leave('quit', function() mp.command('quit') end) end})
 	return items
 end
 function M.menu()
 	local own = A.opt.menu_from_input_conf and from_input_conf()
 	return {type = 'menu', title = own and 'Menu' or nil, search = own and #own > 8 or false, items = own or default_menu(), width = 230}
+end
+-- A box for a few words. `done` gets what was typed.
+function M.ask_text(title, now, done)
+	local data = {title = title, search = 'always', placeholder = title, query = now or '', width = 380, search_only = true}
+	data.on_search = function(q)
+		menu.page().all = q ~= '' and {{title = 'Save', icon = 'check', keep_open = true, run = function()
+			local words = menu.page().query
+			if words == '' then return end
+			done(words)
+			menu.back()
+		end}} or {}
+		menu.refresh()
+	end
+	menu.push(data)
+	data.on_search(data.query)
 end
 function M.settings() return require('menus/settings').menu() end
 M['stream-quality'] = function() return require('menus/stream').quality() end

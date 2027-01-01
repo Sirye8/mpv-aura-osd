@@ -82,7 +82,7 @@ function M.make(name, accent, strength)
 		p.rim = {0.7, 0.21}
 		p.sat, p.shadow, p.fit = 1.35, 0.5, -0.6
 	end
-	p.accent = ass(a)
+	p.accent, p.accent_rgb = ass(a), a
 	p.on_accent = contrast(a, rgb('101014')) >= contrast(a, white) and '141010' or 'FFFFFF'
 	p.on_ink = dark and '1A1616' or 'FFFFFF'
 	p.flat, p.surface = ass(mix(p.tint[1], p.tint[2], 0.5)), ass(p.solid)

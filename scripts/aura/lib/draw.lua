@@ -45,6 +45,12 @@ function M.box(x0, y0, x1, y1, r, color, alpha, extra)
 end
 function M.circle(x, y, r, color, alpha) M.box(x - r, y - r, x + r, y + r, r, color, alpha) end
 
+-- A rectangle without anything around it, for large grounds, and a way to add what was made before.
+function M.plain(x0, y0, x1, y1, color, alpha)
+	return format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H%02X&\\p1}m %d %d l %d %d %d %d %d %d', color, floor((1 - alpha) * 255 + 0.5), x0, y0, x1, y0, x1, y1, x0, y1)
+end
+function M.verbatim(s) add(s) end
+
 -- In pixels of the window, whatever the transform is.
 function M.raw(x0, y0, x1, y1, r, color, alpha, extra) shape(x0, y0, x1, y1, r, color, alpha, extra) end
 

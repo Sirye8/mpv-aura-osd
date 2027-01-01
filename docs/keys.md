@@ -6,7 +6,9 @@ Put any of these on a key in `input.conf`:
 Ctrl+o  script-binding aura/open-file
 ```
 
-mpv-aura-osd only takes one key for itself: the right mouse button, which opens the menu. If your `input.conf` uses that button, yours wins. You can also turn it off with `right_click_menu=no`.
+mpv-aura-osd takes the right mouse button for itself, which opens the menu. Turn that off with `right_click_menu=no`. While a skip button is on screen, Enter presses it; `skip_key` changes that. If your `input.conf` uses one of these, yours wins.
+
+On the start screen the arrows move, Enter picks, Delete removes a film from the list and Ctrl+V plays what you copied.
 
 ## Menus
 
@@ -19,7 +21,9 @@ mpv-aura-osd only takes one key for itself: the right mouse button, which opens 
 | `playlist` | The playlist |
 | `items` | The playlist, or the folder when only one file is open |
 | `open-file` | The file browser |
+| `open-folder` | The file browser, to play a whole folder |
 | `open-link` | A box for a link |
+| `history` | What you watched |
 | `load-subtitles`, `load-audio`, `load-video` | The file browser, to add a track |
 | `download-subtitles` | Search on OpenSubtitles.com |
 | `stream`, `stream-quality` | Tools for videos from the web |
@@ -43,6 +47,8 @@ Press the same key again to close a menu.
 | `copy-to-clipboard` | Copies the path or link |
 | `paste`, `paste-to-open`, `paste-to-playlist` | Plays or adds what you copied |
 | `screenshot` | Saves a screenshot |
+| `skip` | Skips the opening, ending, recap or sponsor that is playing |
+| `close-file` | Closes the file and goes to the start screen |
 | `reload`, `live` | Loads a stream again, or jumps to the newest part of it |
 | `toggle-ui`, `flash-ui` | Keeps the controls on screen, or shows them for a moment |
 | `flash-title` | Shows the title |

@@ -60,17 +60,21 @@ end
 function M.remember() if not defaults then defaults = {} for k, v in pairs(A.opt) do defaults[k] = v end end end
 function M.default(key) return defaults[key] end
 
-function M.set(key, v)
+-- `more` says that others follow, and whoever calls applies them all at once.
+function M.set(key, v, more)
 	if A.opt[key] == v then return end
 	if type(v) == 'number' then v = tonumber(string.format('%.4g', v)) end
 	A.opt[key], waiting[key] = v, words(v)
 	timer:kill()
 	timer:resume()
-	A.apply()
+	if not more then A.apply() end
 end
 
-function M.reset()
-	for k, v in pairs(defaults) do if A.opt[k] ~= v and k ~= 'opensubtitles_key' then A.opt[k], waiting[k] = v, words(v) end end
+-- All of them, or only those of a list.
+function M.reset(keys)
+	local some
+	if keys then some = {} for _, k in ipairs(keys) do some[k] = defaults[k] end end
+	for k, v in pairs(some or defaults) do if A.opt[k] ~= v and k ~= 'opensubtitles_key' then A.opt[k], waiting[k] = v, words(v) end end
 	M.flush()
 	A.apply()
 end

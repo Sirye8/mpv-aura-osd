@@ -1,7 +1,7 @@
 -- One panel for every menu. It grows out of what was clicked, and pages slide within it.
 --
 -- A menu is a table: title, items, type, search ('always', true, false), watch (properties that change it),
--- build (makes the items again), on_search, on_paste, on_close, foot, empty.
+-- build (makes the items again), deep (more items, only for a search), on_search, on_paste, on_close, foot, empty.
 -- An item: title, hint, icon, active, muted, run(event), items or open() for a page of its own, actions, help,
 -- heading, or kind = 'toggle' | 'slider' | 'choice' | 'color' with get and set.
 local mp = require('mp')
@@ -63,6 +63,8 @@ end
 local function filter(p)
 	local all = p.all
 	if p.query == '' or p.data.on_search then p.items = all return end
+	-- A page can have more to find than it shows.
+	if p.data.deep then p.deep = p.deep or p.data.deep() all = p.deep end
 	local q, words, found = p.query:lower(), {}, {}
 	for w in q:gmatch('%S+') do words[#words + 1] = w end
 	for i, item in ipairs(all) do
@@ -485,6 +487,7 @@ local function clipboard()
 	return s and (s:gsub('^%s+', ''):gsub('%s+$', '')) or ''
 end
 M.clipboard = clipboard
+function M.amount() return show.x end
 
 local function paste()
 	local p, s = page(), clipboard()

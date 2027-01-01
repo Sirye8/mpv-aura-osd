@@ -15,6 +15,10 @@ local tip = require('ui/tip')
 local timeline = require('ui/timeline')
 local menu = require('ui/menu')
 local config = require('lib/config')
+local cards = require('ui/cards')
+local link = require('lib/link')
+local skips = require('lib/skips')
+local start = require('ui/start')
 local api = require('api')
 local utils = require('mp.utils')
 local p, opt = A.p, A.opt
@@ -116,10 +120,12 @@ function frame()
 			draw.box(0, A.h - size, A.w * A.position() / p.duration, A.h, 0, A.theme.accent, 1)
 		end
 	end
+	start.draw()
 	menu.under()
 	volume.draw()
 	top.draw()
 	bar.draw()
+	cards.draw()
 	pill.draw()
 	tip.draw()
 	menu.draw()
@@ -208,7 +214,7 @@ function between()
 	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar and not p.repeated
 end
 local function shown()
-	return bar.visible() or menu.visible() or volume.glass:visible() or top.title:visible() or top.buttons:visible() or motion.any()
+	return start.visible() or bar.visible() or menu.visible() or cards.any() or volume.glass:visible() or top.title:visible() or top.buttons:visible() or motion.any()
 end
 -- Without waiting: mpv may be busy with a picture.
 local function lead(v)
@@ -308,7 +314,9 @@ local function measure()
 	A.s = (p.fullscreen and opt.scale_fullscreen or opt.scale) * (p.hidpi or 1)
 	-- A small window gets a smaller interface before parts of it are left out.
 	A.s = A.s * max(0.7, min(1, A.w / (760 * A.s), A.h / (420 * A.s)))
-	glass.setup(p.vo, d, p.target, (p.rotate or 0) % 180 ~= 0)
+	-- What the shader drew on is gone as soon as the file is.
+	glass.setup(p.vo, d, p.loaded and p.target or nil, (p.rotate or 0) % 180 ~= 0)
+	link.look()
 	set_clock()
 	A.request()
 end
@@ -333,7 +341,7 @@ local function bind(on)
 	if on then mp.enable_key_bindings('aura_glass', 'allow-hide-cursor') else mp.disable_key_bindings('aura_glass') end
 end
 
-others.need = function() return menu.visible() or pill.visible() end
+others.need = function() return menu.visible() or pill.visible() or cards.any() end
 
 -- Text subtitles go above the bar while it is there. Those with a layout of their own stay where they were put.
 local raised, covered = 0, 0
@@ -415,7 +423,8 @@ local function point()
 	reveal()
 	hover(held and held.zone or find(x, y))
 	-- With nothing on screen there is nothing to draw again.
-	if A.over or bar.visible() or volume.glass:visible() or top.buttons:visible() or menu.visible() or motion.any() then A.request() end
+	start.point()
+	if A.over or start.visible() or bar.visible() or volume.glass:visible() or top.buttons:visible() or menu.visible() or cards.any() or motion.any() then A.request() end
 end
 
 local function wheel(way)
@@ -577,9 +586,10 @@ end
 watch('track-list', 'native', function(v)
 	p.tracks = v or {}
 	local on = {}
-	p.has_audio, p.image = false, false
+	p.has_audio, p.has_video, p.image = false, false, false
 	for _, t in ipairs(p.tracks) do
 		if t.type == 'audio' then p.has_audio = true end
+		if t.type == 'video' then p.has_video = true end
 		if t.selected and (t['main-selection'] or 0) == 0 then on[t.type] = t end
 	end
 	sub_track = on.sub
@@ -612,6 +622,7 @@ end
 mp.register_event('start-file', function() quiet = math.huge langs = {} end)
 mp.register_event('file-loaded', function()
 	p.loaded = true
+	measure()
 	quiet = mp.get_time() + 0.8
 	local tries = 0
 	local function greet()
@@ -630,6 +641,7 @@ mp.register_event('file-loaded', function()
 end)
 mp.register_event('end-file', function()
 	p.loaded, p.duration = false, nil
+	measure()
 	reveal()
 	tip.hide()
 	A.request()
@@ -651,6 +663,10 @@ mp.register_script_message('thumbfast-info', function(json)
 	end
 end)
 
+mp.observe_property('eof-reached', 'bool', function(_, v)
+	if v and opt.return_to_start and p.loaded and (p.playlist_pos or 0) + 1 >= p.playlist_count then A.act('close-file') end
+end)
+
 --[[ Commands ]]
 
 mp.add_key_binding(nil, 'flash-title', function() pill.say('message', 'title', 2.6, 'play', p.title or '') end)
@@ -668,13 +684,15 @@ end, {complex = true})
 --[[ Start ]]
 
 A.reveal = reveal
-function A.menu_changed() reveal() point() end
+function A.menu_changed() start.keys() reveal() point() end
 local osd_bar = mp.get_property('osd-bar')
 local right
 function A.apply()
 	dress()
 	pace()
 	raised = nil
+	start.look()
+	if opt.return_to_start then mp.set_property('idle', 'yes') end
 	measure()
 	reveal()
 	make_room()
