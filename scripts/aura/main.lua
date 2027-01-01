@@ -45,7 +45,7 @@ local function sharp(on)
 	if on then clock_of_windows.timeBeginPeriod(1) else clock_of_windows.timeEndPeriod(1) end
 end
 
-local ticker, touch, frame, follow, lively, between, nudge, set_clock
+local ticker, touch, frame, follow, lively, between, quick, nudge, set_clock
 local light, heavy = 1 / 60, 1 / 60 -- seconds between frames that leave the glass alone, and that move it
 local animating = false -- whether the last frame left something on its way
 local windows = mp.get_property('platform') == 'windows'
@@ -138,7 +138,7 @@ function frame()
 		-- Only ours: other scripts have shaders with options as well.
 		send({'change-list', 'glsl-shader-opts', 'add', shader})
 	end
-	if new and between() then nudge() end
+	if new and between() and not quick() then nudge() end
 	-- Things also move under a pointer that rests.
 	touch()
 	position = nil
@@ -201,6 +201,9 @@ local offset -- what it was before us, while we have it at 0
 local own_offset = mp.get_property_number('video-timing-offset', 0.05)
 local alive = 0
 local rest
+-- A film of 48 pictures a second or more is smooth enough to move along with. Drawing between those as well would
+-- take the time that it needs itself: at 4K, every second picture of a panel cost one of the film.
+function quick() return (p.film_fps or 0) * p.speed >= 45 end
 function between()
 	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar and not p.repeated
 end
@@ -284,6 +287,8 @@ local function pace()
 	if p.repeated and not p.pause then every, A.fast = min(hz, p.repeated), true end
 	-- A hair longer than a refresh: mpv makes a redraw that comes sooner wait for a whole one more.
 	light = A.fast and 1 / every + 0.0001 or max(1 / hz, 0.0074)
+	-- And a hair shorter than a picture of the film, so that each one has something new.
+	if quick() and not p.pause then light = max(light, 1 / (p.film_fps * p.speed) - 0.0006) end
 	heavy = light
 	A.interval = light
 	-- Its glass is made again for each picture too, so ours leaves some of the time to it.
@@ -478,6 +483,7 @@ watch('current-vo', 'string', function(v) p.vo = v measure() end)
 watch('video-target-params', 'native', function(v) p.target = v measure() end)
 watch('video-params/rotate', 'number', function(v) p.rotate = v measure() end)
 watch('display-fps', 'number', function(v) p.display_fps = v pace() end)
+watch('container-fps', 'number', function(v) p.film_fps = v pace() end)
 watch('vf', 'native', function(v)
 	p.repeated = nil
 	for _, f in ipairs(v or {}) do
@@ -528,6 +534,7 @@ end)
 watch('speed', 'number', function(v)
 	local was = p.known_speed
 	p.speed, p.known_speed = v or 1, v
+	pace()
 	set_clock()
 	if told(v, was) then
 		instead_of_osd()

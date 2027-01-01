@@ -5,6 +5,7 @@ local A = require('lib/app')
 local menu = require('ui/menu')
 local text = require('lib/text')
 local files = require('lib/files')
+local live = require('lib/props').get
 local M = {}
 local floor = math.floor
 
@@ -19,11 +20,11 @@ local function upper(s) return s and s ~= '' and s:upper() or nil end
 
 local function slider(title, prop, lo, hi, step, show, middle, icon)
 	return {title = title, icon = icon, kind = 'slider', min = lo, max = hi, step = step, middle = middle, show = show,
-		get = function() return get(prop, middle or lo) end, set = function(v) A.run('no-osd', 'set', prop, v) end}
+		get = function() return live(prop, middle or lo) end, set = function(v) A.run('no-osd', 'set', prop, v) end}
 end
 local function toggle(title, prop, icon, on, off)
 	return {title = title, icon = icon, kind = 'toggle',
-		get = function() local v = get(prop) return v == true or v == (on or 'yes') or v == 'inf' end,
+		get = function() local v = live(prop) return v == true or v == (on or 'yes') or v == 'inf' end,
 		set = function(v) A.run('no-osd', 'set', prop, v and (on or 'yes') or (off or 'no')) end}
 end
 local function ms(v) return string.format('%+d ms', floor(v * 1000 + 0.5)) end
@@ -280,13 +281,13 @@ function M.profiles()
 	return {title = 'Profiles', type = 'profiles', watch = {'script-opts', 'user-data/persist_profiles'}, keep_open = true, empty = 'No profiles come in pairs (name and name-no)', width = 280, build = function()
 		local items, state = {}, get('script-opts', {})
 		if has_manager() then
-			items[1] = {title = 'Keep for the next files', kind = 'toggle', separator = true, get = function() return get('user-data/persist_profiles') == true end,
+			items[1] = {title = 'Keep for the next files', kind = 'toggle', separator = true, get = function() return live('user-data/persist_profiles') == true end,
 				set = function() A.run('script-message', 'toggle-profile-persistence') end}
 		end
 		for _, n in ipairs(M.has_profiles()) do
 			items[#items + 1] = {title = nice(n), kind = 'toggle', value = n,
 				get = function()
-					local v = get('script-opts', {})['cycle-' .. n]
+					local v = live('script-opts', {})['cycle-' .. n]
 					if v == nil then return ours[n] == true end
 					return v ~= 'null' and v ~= ''
 				end,
@@ -304,9 +305,9 @@ end
 function M.picture()
 	return {title = 'Picture', type = 'picture', keep_open = true, watch = {'video-aspect-override', 'video-rotate', 'deinterlace', 'brightness', 'contrast', 'saturation', 'gamma', 'hue', 'video-zoom', 'panscan', 'deband'}, items = {
 		{title = 'Aspect ratio', kind = 'choice', choices = {{-1, 'Default'}, {16 / 9, '16:9'}, {4 / 3, '4:3'}, {2.35, '2.35:1'}, {1, '1:1'}},
-			get = function() local v = get('video-aspect-override', -1) for _, r in ipairs({16 / 9, 4 / 3, 2.35, 1}) do if math.abs(v - r) < 0.01 then return r end end return -1 end,
+			get = function() local v = live('video-aspect-override', -1) for _, r in ipairs({16 / 9, 4 / 3, 2.35, 1}) do if math.abs(v - r) < 0.01 then return r end end return -1 end,
 			set = function(v) A.run('no-osd', 'set', 'video-aspect-override', v == -1 and 'no' or v) end},
-		{title = 'Rotate', kind = 'choice', choices = {{0, 'None'}, {90, '90°'}, {180, '180°'}, {270, '270°'}}, get = function() return get('video-rotate', 0) end, set = function(v) A.run('no-osd', 'set', 'video-rotate', v) end},
+		{title = 'Rotate', kind = 'choice', choices = {{0, 'None'}, {90, '90°'}, {180, '180°'}, {270, '270°'}}, get = function() return live('video-rotate', 0) end, set = function(v) A.run('no-osd', 'set', 'video-rotate', v) end},
 		slider('Zoom', 'video-zoom', -1, 2, 0.05, function(v) return percent(2 ^ v) end, 0),
 		slider('Fill the screen', 'panscan', 0, 1, 0.05, percent, 0),
 		{title = 'Colors', heading = true},

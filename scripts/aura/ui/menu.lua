@@ -12,6 +12,7 @@ local glass = require('lib/glass')
 local text = require('lib/text')
 local icons = require('lib/icons')
 local others = require('lib/others')
+local props = require('lib/props')
 local bar = require('ui/bar')
 local M = {on = false}
 local max, min, floor, abs = math.max, math.min, math.floor, math.abs
@@ -329,6 +330,7 @@ function M.close()
 	motion.go(show, 0, 'retreat', 0.003)
 	if A.menu_changed then A.menu_changed() end
 	if first.on_close then first.on_close() end
+	props.rest()
 	A.request()
 end
 
@@ -362,7 +364,7 @@ local function index_of(p, item)
 	for i, other in ipairs(p.all) do if other == item then return i end end
 end
 
--- What a row is set to. Asking mpv in every frame would hold the frames up.
+-- What a row is set to.
 local function value_of(item)
 	local now = mp.get_time()
 	if not item.fresh or now > item.fresh then item.now, item.fresh = item.get(), now + 0.15 end
