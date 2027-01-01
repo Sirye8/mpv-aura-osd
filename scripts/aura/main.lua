@@ -37,7 +37,7 @@ local max, min, abs, ceil = math.max, math.min, math.abs, math.ceil
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
-local put_subs, keep_apart
+local put_subs, keep_apart, apart_menu, weigh_signs
 local position, told_time
 
 -- Windows wakes programs 64 times a second unless they ask for better, which we do while something moves.
@@ -145,6 +145,7 @@ function frame()
 
 	local shader, ass = glass.finish(), draw.finish()
 	keep_apart(glass.live and glass.count() > 0)
+	if apart_menu() then weigh_signs() end
 	link.boxed(not motion.any())
 	local new = ass ~= sent_ass or shader and shader ~= sent_glass
 	if ass ~= sent_ass then
@@ -399,16 +400,23 @@ local apart, blended = false, nil
 -- Whether a sign with drawings is there. The text of one can be a megabyte, so it is only read while there is glass.
 local behind = require('lib/behind')
 glass.behind = behind
-local function signs(_, s)
-	if s and s:find('\\p[1-9]') then
-		-- At once: a sign is there from one picture to the next.
-		if behind.on then behind.look() else behind.start() end
-		if glass.signs.x < 1 then motion.put(glass.signs, 1) A.request() end
-	elseif glass.signs.x > 0 then
-		behind.stop()
-		motion.put(glass.signs, 0)
-		A.request()
-	end
+local sign, under = nil, false
+function weigh_signs(new)
+	local drawn = sign and sign:find('\\p[1-9]') and true or false
+	-- A menu is big enough to lie on any line.
+	glass.lines = not drawn and sign ~= nil and sign ~= '' and menu.visible()
+	if drawn or glass.lines then
+		if not behind.on then behind.start() elseif new then behind.look() end
+	else behind.stop() end
+	local to = drawn and 1 or 0
+	if glass.signs.x ~= to then motion.put(glass.signs, to) A.request() end
+end
+local function signs(_, s) sign = s weigh_signs(true) end
+function apart_menu()
+	local now = menu.visible()
+	if now == under then return false end
+	under = now
+	return true
 end
 function keep_apart(on)
 	if on == apart then return end
@@ -417,6 +425,7 @@ function keep_apart(on)
 	else
 		mp.unobserve_property(signs)
 		behind.stop()
+		sign, glass.lines = nil, false
 		motion.put(glass.signs, 0)
 	end
 	if on and p.blend and p.blend ~= 'no' then blended = p.blend set('blend-subtitles', 'no')

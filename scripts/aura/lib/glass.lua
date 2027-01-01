@@ -77,6 +77,11 @@ function M.pane(x, y, w, h, r, o, over)
 				rim(x0, y0, x1, y1, r, o)
 			else draw.raw(x0, y0, x1, y1, r, palette.flat, signs) end
 		end
+		if signs == 0 and over == 'menu' and M.lines and M.behind.pane(x0, y0, x1, y1, r, o, palette) then
+			signs = 1
+			if palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
+			rim(x0, y0, x1, y1, r, o)
+		end
 		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
 		-- Lines stand in the middle; what is beside one stays as clear as it is.
 		local mid, half = (video[1] + video[3]) / 2, M.line * (video[4] - video[2]) / 2
