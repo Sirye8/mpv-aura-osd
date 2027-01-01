@@ -150,7 +150,12 @@ function M.pane(x, y, w, h, r, o, over)
 			rim(x0, y0, x1, y1, r, veil)
 		end
 	else
-		by_hand(x0, y0, x1, y1, r, o, nil, over == 'menu' and M.over_words and 1 or nil)
+		-- Without blur a line would be read through it, so it lets less through where lines are.
+		local ground = over == 'menu' and M.over_words and 1 or nil
+		if not ground and over and M.subs > 0 and M.full < 1 and x1 > mid - half and x0 < mid + half and low > tall * 0.7 then
+			ground = blend(blend(max(0.62, palette.body[2]), 1, M.full), 0.93, max(0, min(1, M.dense.x)))
+		end
+		by_hand(x0, y0, x1, y1, r, o, nil, ground)
 	end
 end
 
