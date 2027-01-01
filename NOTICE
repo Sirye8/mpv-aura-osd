@@ -42,3 +42,10 @@ Third-party components and sources:
   <https://peach.blender.org>
   Copyright (c) 2008 Blender Foundation
   The film in the pictures in screenshots/ and .github/social.png. It is not part of mpv-aura-osd itself.
+
+- librqbit (Apache License 2.0)
+  <https://github.com/ikatson/rqbit>
+  Used by the helper for torrents, which is a download of its own. It is
+  changed by helper/librqbit.patch: pieces can be dropped from memory, and
+  people are called back sooner. See licenses/LICENSE-librqbit. The download
+  has the licenses of everything else in it in THIRD-PARTY.txt.

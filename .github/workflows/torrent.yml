@@ -1,0 +1,55 @@
+name: Torrent helper
+
+on:
+  push:
+    paths: ['helper/**', '.github/workflows/torrent.yml']
+  pull_request:
+    paths: ['helper/**', '.github/workflows/torrent.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: x86_64-unknown-linux-musl, name: linux-x64}
+          - {os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: linux-arm64}
+          - {os: windows-2025, target: x86_64-pc-windows-msvc, name: windows-x64}
+          - {os: windows-11-arm, target: aarch64-pc-windows-msvc, name: windows-arm64}
+          - {os: macos-15, target: aarch64-apple-darwin, name: macos-arm64}
+          - {os: macos-15, target: x86_64-apple-darwin, name: macos-x64}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install what Linux needs to build without its own libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup update stable --no-self-update && rustup target add ${{ matrix.target }}
+      - name: Get librqbit and apply the patch
+        run: $(command -v python3 || command -v python) prepare.py
+      - name: Build
+        env:
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+        run: cargo build --release --locked --target ${{ matrix.target }} --bin mpv-aura-osd-torrent --example seed
+      - name: Test
+        run: $(command -v python3 || command -v python) test.py target/${{ matrix.target }}/release
+      - name: Pack
+        run: |
+          mkdir pack && cp target/${{ matrix.target }}/release/mpv-aura-osd-torrent${{ runner.os == 'Windows' && '.exe' || '' }} ../LICENSE pack/
+          $(command -v python3 || command -v python) licenses.py ${{ matrix.target }} pack/THIRD-PARTY.txt
+          cd pack
+          if command -v zip; then zip -9 ../mpv-aura-osd-torrent-${{ matrix.name }}.zip *; else 7z a ../mpv-aura-osd-torrent-${{ matrix.name }}.zip *; fi
+          cd .. && f=mpv-aura-osd-torrent-${{ matrix.name }}.zip
+          (sha256sum $f || shasum -a 256 $f) > $f.sha256 && cat $f.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mpv-aura-osd-torrent-${{ matrix.name }}
+          path: helper/mpv-aura-osd-torrent-*.zip*

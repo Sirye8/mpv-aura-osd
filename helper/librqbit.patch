@@ -1,0 +1,212 @@
+diff --git a/src/chunk_tracker.rs b/src/chunk_tracker.rs
+index de06369..9161e31 100644
+--- a/src/chunk_tracker.rs
++++ b/src/chunk_tracker.rs
+@@ -269,6 +269,31 @@ impl ChunkTracker {
+         }
+     }
+ 
++    /// Its data is gone from the storage, so it has to come again when someone wants it.
++    pub fn forget_piece(&mut self, idx: ValidPieceIndex, file_infos: &FileInfos) {
++        let id = idx.get_usize();
++        if !self.have.as_slice()[id] {
++            return;
++        }
++        self.have.as_slice_mut().set(id, false);
++        let len = self.lengths.piece_length(idx) as u64;
++        self.hns.have_bytes -= len;
++        if self.selected[id] {
++            self.hns.needed_bytes += len;
++            self.queue_pieces.set(id, true);
++        }
++        if let Some(s) = self.chunk_status.get_mut(self.lengths.chunk_range(idx)) {
++            s.fill(false);
++        }
++        for (slot, fi) in self.per_file_bytes.iter_mut().zip(file_infos.iter()) {
++            if fi.piece_range.contains(&idx.get()) {
++                *slot -= self
++                    .lengths
++                    .size_of_piece_in_file(idx.get(), fi.offset_in_torrent, fi.len);
++            }
++        }
++    }
++
+     pub fn mark_piece_downloaded(&mut self, idx: ValidPieceIndex) {
+         let id = idx.get() as usize;
+         // While its hash was being checked the piece was neither in-flight nor have, and
+diff --git a/src/lib.rs b/src/lib.rs
+index 29843e0..98134a9 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -97,8 +97,8 @@ pub use session::{
+ };
+ pub use stream_connect::ConnectionOptions;
+ pub use torrent_state::{
+-    ManagedTorrent, ManagedTorrentShared, ManagedTorrentState, TorrentMetadata, TorrentStats,
+-    TorrentStatsState,
++    FileStream, ManagedTorrent, ManagedTorrentShared, ManagedTorrentState, TorrentMetadata, TorrentStats,
++    TorrentStatsState, STREAM_WINDOW,
+ };
+ pub use type_aliases::FileInfos;
+ 
+diff --git a/src/piece_tracker.rs b/src/piece_tracker.rs
+index 7d87287..d54bcfe 100644
+--- a/src/piece_tracker.rs
++++ b/src/piece_tracker.rs
+@@ -234,6 +234,13 @@ impl PieceTracker {
+         self.chunks.mark_piece_downloaded(piece);
+     }
+ 
++    /// The storage has dropped the piece.
++    pub fn forget_piece(&mut self, piece: ValidPieceIndex, file_infos: &FileInfos) {
++        if !self.inflight.contains_key(&piece) {
++            self.chunks.forget_piece(piece, file_infos);
++        }
++    }
++
+     /// Mark piece as failed after hash verification failure - requeues the piece.
+     pub fn mark_piece_hash_failed(&mut self, piece: ValidPieceIndex) {
+         self.chunks.mark_piece_broken_if_not_have(piece);
+diff --git a/src/torrent_state/live/mod.rs b/src/torrent_state/live/mod.rs
+index 804ef26..1461d7b 100644
+--- a/src/torrent_state/live/mod.rs
++++ b/src/torrent_state/live/mod.rs
+@@ -765,6 +765,44 @@ impl TorrentStateLive {
+         }
+     }
+ 
++    /// For storages that keep only a part: these pieces are not there any more.
++    pub fn forget_pieces(&self, pieces: &[u32]) -> anyhow::Result<()> {
++        let mut g = self.lock_write("forget_pieces");
++        let tracker = g.get_pieces_mut()?;
++        for p in pieces {
++            if let Some(p) = self.lengths.validate_piece_index(*p) {
++                tracker.forget_piece(p, &self.metadata.file_infos);
++            }
++        }
++        Ok(())
++    }
++
++    /// Someone waits for other pieces than before.
++    pub fn wake_peers(&self) {
++        self.new_pieces_notify.notify_waiters();
++    }
++
++    /// Dials everyone again who was connected once, without waiting for their turn.
++    pub fn call_back(&self) {
++        let again: Vec<_> = self
++            .peers
++            .states
++            .iter_mut()
++            .filter_map(|mut p| {
++                let known = p.stats.counters.outgoing_connections.load(Ordering::Relaxed) > 0;
++                if !known || !matches!(p.get_state(), PeerState::Dead) {
++                    return None;
++                }
++                p.stats.reset_backoff();
++                p.set_state(PeerState::Queued, &self.peers);
++                Some(*p.key())
++            })
++            .collect();
++        for addr in again {
++            let _ = self.peer_queue_tx.send(addr);
++        }
++    }
++
+     pub async fn wait_until_completed(&self) {
+         if self.is_finished() {
+             return;
+@@ -1520,10 +1558,9 @@ impl PeerHandler {
+             .get_chunks()?
+             .is_chunk_ready_to_upload(&chunk_info)
+         {
+-            anyhow::bail!(
+-                "got request for a chunk that is not ready to upload. chunk {:?}",
+-                chunk_info
+-            );
++            // It can have been dropped since we told that we have it. That is no reason to hang up.
++            debug!(?chunk_info, "asked for a chunk that is gone");
++            return Ok(());
+         }
+ 
+         self.state
+@@ -1669,7 +1706,11 @@ impl PeerHandler {
+                 } else {
+                     // TODO: wait for a notification of interest, e.g. update of selected files or new streams or change
+                     // in peer interest.
+-                    tokio::time::sleep(Duration::from_secs(5)).await;
++                    let _ = tokio::time::timeout(
++                        Duration::from_secs(5),
++                        self.state.new_pieces_notify.notified(),
++                    )
++                    .await;
+                     continue;
+                 }
+             }
+diff --git a/src/torrent_state/mod.rs b/src/torrent_state/mod.rs
+index db47001..6fcae67 100644
+--- a/src/torrent_state/mod.rs
++++ b/src/torrent_state/mod.rs
+@@ -53,7 +53,7 @@ use initializing::TorrentStateInitializing;
+ 
+ use self::paused::TorrentStatePaused;
+ pub use self::stats::{TorrentStats, TorrentStatsState};
+-pub use self::streaming::FileStream;
++pub use self::streaming::{FileStream, STREAM_WINDOW};
+ 
+ // State machine transitions.
+ //
+diff --git a/src/torrent_state/streaming.rs b/src/torrent_state/streaming.rs
+index 5326170..e329eca 100644
+--- a/src/torrent_state/streaming.rs
++++ b/src/torrent_state/streaming.rs
+@@ -27,6 +27,9 @@ type StreamId = usize;
+ 
+ // 32 mb lookahead by default.
+ const PER_STREAM_BUF_DEFAULT: u64 = 32 * 1024 * 1024;
++/// How far ahead of each stream is fetched, in bytes.
++pub static STREAM_WINDOW: std::sync::atomic::AtomicU64 =
++    std::sync::atomic::AtomicU64::new(PER_STREAM_BUF_DEFAULT);
+ 
+ struct StreamState {
+     file_id: usize,
+@@ -43,7 +46,7 @@ impl StreamState {
+ 
+     fn queue<'a>(&self, lengths: &'a Lengths) -> impl Iterator<Item = ValidPieceIndex> + use<'a> {
+         let start = self.file_abs_offset + self.position;
+-        let end = (start + PER_STREAM_BUF_DEFAULT).min(self.file_abs_offset + self.file_len);
++        let end = (start + STREAM_WINDOW.load(Ordering::Relaxed)).min(self.file_abs_offset + self.file_len);
+         let dpl = lengths.default_piece_length();
+         let start_id = (start / dpl as u64).try_into().unwrap();
+         let end_id = end.div_ceil(dpl as u64).try_into().unwrap();
+@@ -373,6 +376,10 @@ impl ManagedTorrent {
+             },
+         );
+ 
++        if let Some(live) = s.torrent.live() {
++            live.wake_peers();
++        }
++
+         debug!(stream_id = s.stream_id, file_id, "started stream");
+ 
+         Ok(s)
+@@ -389,6 +396,9 @@ impl FileStream {
+     }
+ 
+     fn set_position(&mut self, new_pos: u64) {
++        let piece = self.metadata.lengths().default_piece_length() as u64;
++        let moved = (self.file_torrent_abs_offset + self.position) / piece
++            != (self.file_torrent_abs_offset + new_pos) / piece;
+         self.position = new_pos;
+         self.streams
+             .streams
+@@ -396,6 +406,9 @@ impl FileStream {
+             .unwrap()
+             .value_mut()
+             .position = new_pos;
++        if moved && let Some(live) = self.torrent.live() {
++            live.wake_peers();
++        }
+     }
+ 
+     pub fn len(&self) -> u64 {
