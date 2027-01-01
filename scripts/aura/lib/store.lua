@@ -26,7 +26,11 @@ local function read(path)
 	local s = f:read('*a')
 	f:close()
 	local t = utils.parse_json(s)
-	return type(t) == 'table' and t or nil
+	if type(t) ~= 'table' then return nil end
+	-- mpv remembers that an empty file held a list, and would leave out everything that is added to one.
+	local plain = {}
+	for k, v in pairs(t) do plain[k] = v end
+	return plain
 end
 
 local function write(path, t)
