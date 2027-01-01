@@ -185,7 +185,10 @@ local function shown()
 	return bar.visible() or menu.visible() or volume.glass:visible() or top.title:visible() or top.buttons:visible() or motion.any()
 end
 -- Without waiting: mpv may be busy with a picture.
-local function lead(v) mp.command_native_async({'set', 'video-timing-offset', tostring(v)}, function() end) end
+local function lead(v)
+	p.offset = v
+	mp.command_native_async({'set', 'video-timing-offset', tostring(v)}, function() end)
+end
 local function calm_down()
 	rest:kill()
 	if offset and p.offset == 0 then lead(offset) end
