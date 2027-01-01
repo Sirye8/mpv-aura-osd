@@ -158,7 +158,7 @@ function M.draw(p, x0, x1, cy, live, wheel, changed)
 
 	draw.clip(words - 3 * s, cy - half, words + room + 3 * s, cy + half)
 	local x = words - f.shift.x
-	if p.picked and has then draw.box(x - 2 * s, cy - 10 * s, x + all + 2 * s, cy + 10 * s, 4 * s, t.accent, 0.35 * a) end
+	if p.picked and has then draw.box(x - 0.5 * s, cy - 7.5 * s, x + all + 0.5 * s, cy + 8 * s, 2 * s, t.accent, 0.4 * a) end
 	for i = #f.gone, 1, -1 do
 		local g = f.gone[i]
 		if g.m.x <= 0.03 then table.remove(f.gone, i)
@@ -176,8 +176,9 @@ function M.draw(p, x0, x1, cy, live, wheel, changed)
 	if at < #p.query then draw.text(x + text.width(p.query:sub(1, at), z), cy, 4, z, p.query:sub(at + 1), t.ink, a) end
 	-- It leans thin while it travels.
 	local way = min(1, math.abs(f.at.to - f.at.x) / (30 * s))
-	local high = (8.5 - 2.5 * way) * s
-	if not p.picked then draw.box(x + f.at.x + 0.5 * s, cy - high, x + f.at.x + 2.3 * s, cy + high, 0.9 * s, t.accent, max(0, f.lit.x) * a) end
+	local high = (7.5 - 2 * way) * s
+	local thin = max(1, 1.1 * s)
+	if not p.picked then draw.box(x + f.at.x, cy + 0.7 * s - high, x + f.at.x + thin, cy + 0.7 * s + high, thin / 2, t.accent, max(0, f.lit.x) * a) end
 	draw.clip()
 
 	local full = max(0, min(1, f.full.x))
