@@ -83,14 +83,15 @@ end
 
 page('Looks', 'palette', function()
 	local colors = {{'theme', 'Of the theme'}, {'picture', 'Of the cover or film'}}
+	if require('lib/system').accent or require('mp').get_property('platform') == 'windows' then colors[3] = {'system', 'Of Windows'} end
 	for _, n in ipairs({'violet', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'graphite'}) do colors[#colors + 1] = {n, n, theme.ass(theme.rgb(theme.presets[n]))} end
 	return {
-		{title = 'Theme', key = 'theme', hint = A.opt.theme == 'custom' and 'Your own' or (theme.themes[A.opt.theme] or theme.themes.dark)[1], open = function()
+		{title = 'Theme', key = 'theme', hint = A.opt.theme == 'custom' and 'Your own' or A.opt.theme == 'system' and 'Like the system' or (theme.themes[A.opt.theme] or theme.themes.dark)[1], open = function()
 			return {title = 'Theme', keep_open = true, search = false, build = function()
 				local items = {}
 				for _, n in ipairs(theme.order) do
 					local t = theme.themes[n]
-					items[#items + 1] = {title = t and t[1] or 'Your own', value = n, active = A.opt.theme == n, separator = n == 'light' or n == 'paper', run = function()
+					items[#items + 1] = {title = t and t[1] or n == 'system' and 'Like the system' or 'Your own', value = n, active = A.opt.theme == n, separator = n == 'contrast' or n == 'paper', run = function()
 						-- Each theme comes with an accent that goes with it.
 						if t and t[3] then config.set('accent', 'theme', true) elseif A.opt.accent == 'theme' then config.set('accent', 'violet', true) end
 						config.set('theme', n, true)

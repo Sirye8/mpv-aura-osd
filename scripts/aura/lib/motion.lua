@@ -16,6 +16,7 @@ local kinds = {
 	slow = {4.2, 1}, -- a film that opens
 	fade = {32, 1}, -- opacity and shade
 }
+M.kinds = kinds
 local active = {}
 local exp, sqrt, cos, sin, abs = math.exp, math.sqrt, math.cos, math.sin, math.abs
 

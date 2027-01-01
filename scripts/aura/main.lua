@@ -18,6 +18,7 @@ local menu = require('ui/menu')
 local config = require('lib/config')
 local cards = require('ui/cards')
 local link = require('lib/link')
+local system = require('lib/system')
 local messages = require('lib/messages')
 local skips = require('lib/skips')
 local start = require('ui/start')
@@ -380,10 +381,11 @@ end
 
 local function dress()
 	motion.style, motion.speed = opt.motion, motion.speeds[opt.speed] or motion.speeds.snappy
-	glass.mode, glass.shadow, draw.font = opt.glass, max(0, min(1.5, opt.shadow)), opt.font
+	system.watch(opt.theme == 'system' or opt.accent == 'system')
+	glass.mode, glass.shadow, draw.font = opt.theme == 'contrast' and 'solid' or opt.glass, max(0, min(1.5, opt.shadow)), opt.font
 	glass.blur, glass.bend, glass.fringe = max(0.1, min(2.5, opt.glass_blur)), max(0, min(1, opt.glass_bend)), max(0, min(1, opt.glass_fringe))
 	glass.round = max(0, min(1, opt.roundness))
-	A.theme = theme.make(opt.theme, opt.accent, opt.glass_strength, {ground = opt.theme_ground, ink = opt.theme_ink}, around.color(), {highlight = opt.glass_highlight, color = opt.glass_color})
+	A.theme = theme.make(opt.theme, opt.accent, opt.glass_strength, {ground = opt.theme_ground, ink = opt.theme_ink}, around.color(), {highlight = opt.glass_highlight, color = opt.glass_color, system = system})
 end
 
 local function measure()

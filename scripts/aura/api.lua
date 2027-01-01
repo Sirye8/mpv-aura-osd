@@ -244,6 +244,7 @@ function M.pin(on)
 	A.reveal()
 	A.request()
 end
+message('set-look', function(key, value) require('lib/link').change(key, value) end)
 message('flash-elements', function() M.flash() end)
 message('toggle-elements', function() M.pin(not A.pinned) end)
 message('set-min-visibility', function(v) M.pin((tonumber(v) or 0) > 0) end)

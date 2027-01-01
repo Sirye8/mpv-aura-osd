@@ -22,8 +22,9 @@ M.themes = {
 	everforest = {'Everforest', true, '2d353b', 'd3c6aa', 'a7c080'},
 	solarized = {'Solarized', true, '002b36', 'eee8d5', '268bd2'},
 	paper = {'Paper', false, 'fbf7ee', '2b2a27', '5f6f52'},
+	contrast = {'High contrast', true, '000000', 'ffffff', 'ffe14d'},
 }
-M.order = {'dark', 'light', 'black', 'nord', 'catppuccin', 'latte', 'dracula', 'rosepine', 'dawn', 'gruvbox', 'tokyonight', 'everforest', 'solarized', 'paper', 'custom'}
+M.order = {'system', 'dark', 'light', 'contrast', 'black', 'nord', 'catppuccin', 'latte', 'dracula', 'rosepine', 'dawn', 'gruvbox', 'tokyonight', 'everforest', 'solarized', 'paper', 'custom'}
 
 local function rgb(hex)
 	return {tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255}
@@ -78,13 +79,15 @@ local white, black = {1, 1, 1}, {0, 0, 0}
 -- `found` the color of the cover or the film. `o` has the highlight and the color of the glass, around 1.
 function M.make(name, accent, strength, own, found, o)
 	o = o or {highlight = 1, color = 1}
+	if name == 'system' then name = o.system and o.system.light and 'light' or 'dark' end
 	local base = M.themes[name] or M.themes.dark
 	if name == 'custom' and own and M.is_hex(own.ground) and M.is_hex(own.ink) then
 		base = {'Your own', luminance(rgb(own.ground)) < 0.3, own.ground, own.ink, M.presets.violet}
 	end
 	local dark = base[2]
 	if accent == 'theme' then accent = base[5] or 'violet'
-	elseif accent == 'picture' then accent = found or base[5] or 'violet' end
+	elseif accent == 'picture' then accent = found or base[5] or 'violet'
+	elseif accent == 'system' then accent = o.system and o.system.accent or base[5] or 'violet' end
 	local hex = M.presets[accent] or (accent:gsub('^#', ''))
 	if not hex:match('^%x%x%x%x%x%x$') then hex = M.presets.violet end
 	local a = rgb(hex)
@@ -127,6 +130,12 @@ function M.make(name, accent, strength, own, found, o)
 	end
 	p.rim[1], p.rim[2] = min(1, p.rim[1] * o.highlight), min(1, p.rim[2] * o.highlight)
 	p.sat = p.sat * o.color
+	-- For eyes that need it: nothing pale, clear lines, and no film behind the words.
+	if name == 'contrast' then
+		p.contrast = true
+		p.dim, p.faint, p.track, p.glow, p.press = 0.94, 0.88, 0.34, 0.2, 0.3
+		p.tint, p.solid, p.rim = {{0, 0, 0}, {0, 0, 0}}, {0, 0, 0}, {0.7, 0.7}
+	end
 	p.accent, p.accent_rgb = ass(a), a
 	p.on_accent = contrast(a, rgb('101014')) >= contrast(a, white) and '141010' or 'FFFFFF'
 	p.on_ink = dark and '1A1616' or 'FFFFFF'
