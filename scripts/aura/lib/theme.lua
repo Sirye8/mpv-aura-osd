@@ -7,6 +7,24 @@ M.presets = {
 	orange = 'ff8f57', red = 'ff6b6b', pink = 'ff7ab8', graphite = 'b9bcc6',
 }
 
+-- Name, whether it is dark, its ground, its words and its own accent.
+M.themes = {
+	dark = {'Dark', true}, light = {'Light', false},
+	black = {'Black', true, '000000', 'f2f2f4', '8f7bff'},
+	nord = {'Nord', true, '2e3440', 'eceff4', '88c0d0'},
+	catppuccin = {'Catppuccin', true, '1e1e2e', 'cdd6f4', 'cba6f7'},
+	latte = {'Catppuccin Latte', false, 'eff1f5', '4c4f69', '8839ef'},
+	dracula = {'Dracula', true, '282a36', 'f8f8f2', 'bd93f9'},
+	rosepine = {'Rosé Pine', true, '191724', 'e0def4', 'ebbcba'},
+	dawn = {'Rosé Pine Dawn', false, 'faf4ed', '575279', 'd7827e'},
+	gruvbox = {'Gruvbox', true, '282828', 'ebdbb2', 'fabd2f'},
+	tokyonight = {'Tokyo Night', true, '1a1b26', 'c0caf5', '7aa2f7'},
+	everforest = {'Everforest', true, '2d353b', 'd3c6aa', 'a7c080'},
+	solarized = {'Solarized', true, '002b36', 'eee8d5', '268bd2'},
+	paper = {'Paper', false, 'fbf7ee', '2b2a27', '5f6f52'},
+}
+M.order = {'dark', 'light', 'black', 'nord', 'catppuccin', 'latte', 'dracula', 'rosepine', 'dawn', 'gruvbox', 'tokyonight', 'everforest', 'solarized', 'paper', 'custom'}
+
 local function rgb(hex)
 	return {tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255}
 end
@@ -43,12 +61,30 @@ local function ass(c)
 end
 M.ass = ass
 M.rgb = rgb
+function M.hex(c) local b = ass(c) return (b:sub(5, 6) .. b:sub(3, 4) .. b:sub(1, 2)):lower() end
+function M.from_hsl(h, s, l) return M.hex(hsl(h, s, l)) end
+function M.to_hsl(hex)
+	local c = rgb(hex)
+	local h, on = hue(c)
+	local hi, lo = max(c[1], c[2], c[3]), min(c[1], c[2], c[3])
+	local l = (hi + lo) / 2
+	return h, on == 0 and 0 or (hi - lo) / max(1e-4, 1 - abs(2 * l - 1)), l
+end
+function M.is_hex(s) return type(s) == 'string' and s:match('^%x%x%x%x%x%x$') ~= nil end
 
 local white, black = {1, 1, 1}, {0, 0, 0}
 
--- `strength` is how much body the glass has, 0.1 to 0.95.
-function M.make(name, accent, strength)
-	local dark = name ~= 'light'
+-- `strength` is how much body the glass has, 0.1 to 0.95. `own` has the ground and the words of a theme of one's own,
+-- `found` the color of the cover or the film. `o` has the highlight and the color of the glass, around 1.
+function M.make(name, accent, strength, own, found, o)
+	o = o or {highlight = 1, color = 1}
+	local base = M.themes[name] or M.themes.dark
+	if name == 'custom' and own and M.is_hex(own.ground) and M.is_hex(own.ink) then
+		base = {'Your own', luminance(rgb(own.ground)) < 0.3, own.ground, own.ink, M.presets.violet}
+	end
+	local dark = base[2]
+	if accent == 'theme' then accent = base[5] or 'violet'
+	elseif accent == 'picture' then accent = found or base[5] or 'violet' end
 	local hex = M.presets[accent] or (accent:gsub('^#', ''))
 	if not hex:match('^%x%x%x%x%x%x$') then hex = M.presets.violet end
 	local a = rgb(hex)
@@ -82,6 +118,15 @@ function M.make(name, accent, strength)
 		p.rim = {0.7, 0.21}
 		p.sat, p.shadow, p.fit = 1.35, 0.5, -0.6
 	end
+	if base[3] then
+		local g = rgb(base[3])
+		-- On glass the ground has to be a little deeper than on a page, or the words lose out to the film.
+		p.tint = dark and {mix(g, black, 0.25), mix(g, black, 0.4)} or {g, mix(g, black, 0.05)}
+		p.solid = g
+		p.ink = ass(rgb(base[4]))
+	end
+	p.rim[1], p.rim[2] = min(1, p.rim[1] * o.highlight), min(1, p.rim[2] * o.highlight)
+	p.sat = p.sat * o.color
 	p.accent, p.accent_rgb = ass(a), a
 	p.on_accent = contrast(a, rgb('101014')) >= contrast(a, white) and '141010' or 'FFFFFF'
 	p.on_ink = dark and '1A1616' or 'FFFFFF'

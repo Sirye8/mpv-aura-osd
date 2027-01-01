@@ -43,6 +43,24 @@
 //!MAXIMUM 100000
 0.0
 
+//!PARAM aura_blur
+//!TYPE DYNAMIC float
+//!MINIMUM -100000
+//!MAXIMUM 100000
+0.0
+
+//!PARAM aura_bend
+//!TYPE DYNAMIC float
+//!MINIMUM -100000
+//!MAXIMUM 100000
+0.0
+
+//!PARAM aura_fringe
+//!TYPE DYNAMIC float
+//!MINIMUM -100000
+//!MAXIMUM 100000
+0.0
+
 //!PARAM aura_tr
 //!TYPE DYNAMIC float
 //!MINIMUM -100000
@@ -478,7 +496,7 @@ vec4 hook() {
     float s = 0.0;
     for (int i = -8; i <= 8; i++) {
         float w = exp(-float(i * i) / 26.0);
-        c += w * AURA_S_texOff(vec2(float(i), 0.0));
+        c += w * AURA_S_texOff(vec2(float(i), 0.0) * aura_blur);
         s += w;
     }
     return c / s;
@@ -496,7 +514,7 @@ vec4 hook() {
     float s = 0.0;
     for (int i = -8; i <= 8; i++) {
         float w = exp(-float(i * i) / 26.0);
-        c += w * AURA_H_texOff(vec2(0.0, float(i)));
+        c += w * AURA_H_texOff(vec2(0.0, float(i)) * aura_blur);
         s += w;
     }
     return c / s;
@@ -511,6 +529,17 @@ float edge(vec2 p, vec4 s, float r) {
     vec2 h = s.zw * 0.5;
     vec2 q = abs(p - s.xy - h) - h + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+// The picture behind the glass at a place, blurred, with its colors put in order.
+vec3 order(vec3 soft) {
+    // Blur washes colours out; put some life back.
+    soft = clamp(mix(vec3(dot(soft, vec3(0.2126, 0.7152, 0.0722))), soft, aura_sat), 0.0, 1.0);
+    // White words need something darker than snow behind them, and dark ones something lighter than night. Only what
+    // is too bright or too dark is moved, so the glass can stay clear everywhere else.
+    float l = dot(soft, vec3(0.2126, 0.7152, 0.0722));
+    if (aura_fit > 0.0) soft *= mix(1.0, aura_fit / max(l, 0.001), smoothstep(aura_fit * 0.6, 1.0, l));
+    else soft = mix(soft, vec3(1.0), clamp((-aura_fit - l) / max(1.0 - l, 0.001), 0.0, 1.0));
+    return soft;
 }
 vec3 pane(vec3 c, vec3 soft, vec2 p, vec4 s, float r, float o) {
     float reach = 26.0 * aura_k;
@@ -528,6 +557,18 @@ vec3 pane(vec3 c, vec3 soft, vec2 p, vec4 s, float r, float o) {
     if (inside <= 0.0) return c;
     float t = clamp((p.y - s.y) / max(s.w, 1.0), 0.0, 1.0);
     vec4 tint = mix(vec4(aura_tr, aura_tg, aura_tb, aura_ta), vec4(aura_br, aura_bg, aura_bb, aura_ba), t);
+    // Thick glass: near its edge, what is behind is pulled in from further away, and each color by another bit.
+    float band = min(20.0 * aura_k, r);
+    if (aura_bend > 0.0 && d > -band) {
+        vec2 e = vec2(edge(p + vec2(1.0, 0.0), s, r) - edge(p - vec2(1.0, 0.0), s, r), edge(p + vec2(0.0, 1.0), s, r) - edge(p - vec2(0.0, 1.0), s, r));
+        float lean = 1.0 + d / band;
+        vec2 away = e / max(length(e), 0.001) * lean * lean * aura_bend * 46.0 * aura_k;
+        vec3 seen;
+        seen.r = AURA_B_tex((p + away * (1.0 - 0.45 * aura_fringe)) / HOOKED_size).r;
+        seen.g = AURA_B_tex((p + away) / HOOKED_size).g;
+        seen.b = AURA_B_tex((p + away * (1.0 + 0.45 * aura_fringe)) / HOOKED_size).b;
+        soft = order(seen) * (1.0 + 0.35 * aura_bend * lean * lean);
+    }
     vec3 g = mix(soft, tint.rgb, tint.a);
     float line = clamp(1.0 - abs(d + 0.5 * aura_k) / (0.5 * aura_k + 0.5), 0.0, 1.0);
     g = mix(g, vec3(1.0), line * mix(aura_rim0, aura_rim1, t));
@@ -537,14 +578,7 @@ vec4 hook() {
     vec4 px = HOOKED_tex(HOOKED_pos);
     vec2 p = HOOKED_pos * HOOKED_size;
     vec3 c = px.rgb;
-    vec3 soft = AURA_B_tex(AURA_B_pos).rgb;
-    // Blur washes colours out; put some life back.
-    soft = clamp(mix(vec3(dot(soft, vec3(0.2126, 0.7152, 0.0722))), soft, aura_sat), 0.0, 1.0);
-    // White words need something darker than snow behind them, and dark ones something lighter than night. Only what
-    // is too bright or too dark is moved, so the glass can stay clear everywhere else.
-    float l = dot(soft, vec3(0.2126, 0.7152, 0.0722));
-    if (aura_fit > 0.0) soft *= mix(1.0, aura_fit / max(l, 0.001), smoothstep(aura_fit * 0.6, 1.0, l));
-    else soft = mix(soft, vec3(1.0), clamp((-aura_fit - l) / max(1.0 - l, 0.001), 0.0, 1.0));
+    vec3 soft = order(AURA_B_tex(AURA_B_pos).rgb);
     if (aura_n > 0.5) c = pane(c, soft, p, vec4(aura_x0, aura_y0, aura_w0, aura_h0), aura_r0, aura_o0);
     if (aura_n > 1.5) c = pane(c, soft, p, vec4(aura_x1, aura_y1, aura_w1, aura_h1), aura_r1, aura_o1);
     if (aura_n > 2.5) c = pane(c, soft, p, vec4(aura_x2, aura_y2, aura_w2, aura_h2), aura_r2, aura_o2);

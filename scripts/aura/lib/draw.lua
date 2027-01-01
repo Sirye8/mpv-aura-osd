@@ -45,11 +45,41 @@ function M.box(x0, y0, x1, y1, r, color, alpha, extra)
 end
 function M.circle(x, y, r, color, alpha) M.box(x - r, y - r, x + r, y + r, r, color, alpha) end
 
+-- Words straight on the picture, with a soft edge so that they can be read on anything.
+function M.words(x, y, an, size, s, color, alpha)
+	add(format('{\\r\\an%d\\pos(%.2f,%.2f)\\bord%.1f\\shad0\\blur%.1f\\q2\\fn%s\\fs%.2f\\b1\\1c&H%s&\\3c&H000000&\\1a&H%s&\\3a&H%s&}%s',
+		an, x * k + tx, y * k + ty, size * 0.09, size * 0.12, M.font, size * k, color, hex(alpha), hex(alpha * 0.55), text.escape(s)))
+end
+-- The whole window but a circle.
+function M.hole(w, h, x, y, r, color)
+	local c, n = {}, 144
+	for i = 0, n do local a = i / n * 2 * math.pi c[#c + 1] = format('%d %d', (x + math.cos(a) * r) * 8, (y + math.sin(a) * r) * 8) end
+	add(format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H00&\\iclip(4,m %s l %s)\\p1}m 0 0 l %d 0 %d %d 0 %d', color, c[1], table.concat(c, ' ', 2), w, w, h, h))
+end
+
 -- A rectangle without anything around it, for large grounds, and a way to add what was made before.
 function M.plain(x0, y0, x1, y1, color, alpha)
 	return format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H%02X&\\p1}m %d %d l %d %d %d %d %d %d', color, floor((1 - alpha) * 255 + 0.5), x0, y0, x1, y0, x1, y1, x0, y1)
 end
 function M.verbatim(s) add(s) end
+
+-- A band along points, `half` thick to each side.
+function M.ribbon(points, half, color, alpha)
+	if #points < 2 then return end
+	local parts = {}
+	local function put(x, y, first) parts[#parts + 1] = format(first and 'm %d %d l' or '%d %d', floor((x * k + tx) * 8), floor((y * k + ty) * 8)) end
+	for i, p in ipairs(points) do put(p[1], p[2] - half, i == 1) end
+	for i = #points, 1, -1 do put(points[i][1], points[i][2] + half) end
+	add(format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\blur0%s\\1c&H%s&\\1a&H%s&\\p4}%s', clip, color, hex(alpha), table.concat(parts, ' ')))
+end
+
+-- Everything from x to an edge that goes through points from top to bottom.
+function M.fill_left(x, points, color, alpha)
+	local parts = {format('m %d %d l', floor((x * k + tx) * 8), floor((points[1][2] * k + ty) * 8))}
+	for _, p in ipairs(points) do parts[#parts + 1] = format('%d %d', floor((p[1] * k + tx) * 8), floor((p[2] * k + ty) * 8)) end
+	parts[#parts + 1] = format('%d %d', floor((x * k + tx) * 8), floor((points[#points][2] * k + ty) * 8))
+	add(format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\blur0%s\\1c&H%s&\\1a&H%s&\\p4}%s', clip, color, hex(alpha), table.concat(parts, ' ')))
+end
 
 -- A soft curve through points, filled down to y.
 function M.hills(x0, x1, y, points, color, alpha)

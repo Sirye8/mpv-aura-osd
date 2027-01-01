@@ -4,12 +4,13 @@ local A = {
 	name = mp.get_script_name(), version = '1.0',
 	opt = {
 		-- Looks
-		theme = 'dark', accent = 'violet', glass = 'live', glass_strength = 0.3, shadow = 1, font = 'Aura Inter',
+		theme = 'dark', accent = 'violet', glass = 'live', glass_strength = 0.3, glass_blur = 1, glass_bend = 0, glass_fringe = 0.3, glass_highlight = 1, glass_color = 1, roundness = 1, shadow = 1,
+		theme_ground = '1a1826', theme_ink = 'f6f6f8', font = 'Aura Inter',
 		scale = 1, scale_fullscreen = 1.2,
 		-- Motion
-		motion = 'springy', speed = 'snappy', pointer = 'subtle',
+		motion = 'springy', speed = 'snappy', pointer = 'subtle', entrance = 'slide', opening = 'off',
 		-- Layout
-		timeline = 'island', left = 'menu,subtitles,audio,profiles,previous-chapter,next-chapter', pill = 'previous,play-pause,next',
+		timeline = 'island', timeline_style = 'normal', left = 'menu,subtitles,audio,profiles,previous-chapter,next-chapter', pill = 'previous,play-pause,next',
 		right = 'speed,quality,loop-playlist,loop-file,playlist,settings,fullscreen', volume = 'right', top_bar = 'no-border',
 		progress = 'windowed', progress_size = 2, proximity_in = 75, proximity_out = 150,
 		-- Behaviour
@@ -17,6 +18,8 @@ local A = {
 		search_as_you_type = true, menu_from_input_conf = false, open_folder = '~/', show_hidden = false,
 		duration = 'remaining', clock = '24', volume_step = 1, speed_step = 0.1, timeline_step = 5,
 		chapter_ranges = 'openings:30abf9,endings:30abf9,intros:3fd0b6,previews:3fd0b6,recaps:f5b34a,sponsors:5fd37a', full_frame_rate = true,
+		-- Around the picture, and small facts
+		glow = 'off', glow_strength = 0.75, glow_spread = 60, glow_warmth = 0, glow_edge = 0.3, badges = false, status_line = 'off',
 		-- When nothing plays
 		start_screen = 'full', start_background = 'film', return_to_start = false, history = true,
 		-- Skipping and looking things up

@@ -12,6 +12,7 @@ local M = {thick = motion.new(0), over = false, drag = nil}
 local max, min, abs, floor = math.max, math.min, math.abs, math.floor
 local x0, x1 = 0, 1 -- in window pixels, after the last draw
 local ranges, ranges_for, ranges_opt = {}, nil, nil
+local swell = motion.new(1)
 
 local group = {opening = 'openings', ending = 'endings', intro = 'intros', recap = 'recaps', preview = 'previews', sponsor = 'sponsors'}
 
@@ -95,6 +96,9 @@ function M.zone(top)
 	}
 end
 
+-- How thick half of the line is, and what it gains under the pointer.
+local sizes = {thin = {1.1, 1.9}, normal = {2, 2.2}, thick = {5, 1.6}, wavy = {1.9, 0.6}, liquid = {6.5, 1}}
+
 -- From x to x + w at height cy, on top of the glass that is there.
 function M.draw(x, w, cy)
 	local s, t, d = A.s, A.theme, A.p.duration
@@ -105,7 +109,9 @@ function M.draw(x, w, cy)
 		motion.go(M.thick, over and 1 or 0, 'near', 0.003)
 	end
 	local th = max(0, M.thick.x)
-	local half = (2 + 2.2 * th) * s
+	local style = A.opt.timeline_style
+	local size = sizes[style] or sizes.normal
+	local half = (size[1] + size[2] * th) * s
 	if not d or d <= 0 then
 		draw.box(x, cy - half, x + w, cy + half, half, t.wash, t.track)
 		return
@@ -144,7 +150,40 @@ function M.draw(x, w, cy)
 			if cb - ca > 0.5 then draw.box(ca, y0, cb, y1, r, t.wash, t.track * 0.8) end
 		end
 		if mx and mx > a and mx > px then draw.box(max(a, px), y0, min(b, mx), y1, r, t.wash, 0.16 * th) end
-		if px > a then draw.box(a, y0, min(b, px), y1, r, t.accent, 1) end
+		if px > a then
+			if style == 'wavy' or style == 'liquid' then
+				if i == 1 then
+					local now = mp.get_time()
+					local calm = A.p.pause or M.drag
+					-- It flattens when nothing plays.
+					motion.go(swell, calm and 0 or 1, 'follow', 0.01)
+					A.living = A.living or not calm
+					if style == 'wavy' then
+						local points, high = {}, 3.4 * s * swell.x
+						local step = max(2, 2.5 * s)
+						local at = x
+						while true do
+							local fade = min(1, (at - x) / (12 * s), (px - at) / (12 * s))
+							points[#points + 1] = {at, cy + math.sin((at - x) / (6.2 * s) - now * 5) * high * max(0, fade)}
+							if at >= px then break end
+							at = min(px, at + step)
+						end
+						draw.ribbon(points, half, t.accent, 1)
+					else
+						draw.clip(x, y0, x + w, y1, half)
+						for n = 1, 2 do
+							local parts2, lean = {}, (M.drag and 0 or 1) * 2.6 * s * swell.x
+							for j = 0, 8 do
+								local v = j / 8
+								parts2[#parts2 + 1] = {px + (n == 1 and 3 * s or 0) + lean * math.sin(v * 5 + now * (n == 1 and 3.1 or 4.3) + n * 2), y0 + (y1 - y0) * v}
+							end
+							draw.fill_left(x, parts2, t.accent, n == 1 and 0.45 or 1)
+						end
+						draw.clip()
+					end
+				end
+			else draw.box(a, y0, min(b, px), y1, r, t.accent, 1) end
+		end
 		for _, g in ipairs(ranges) do
 			local ga, gb = max(a, x + w * g[1] / d), min(b, x + w * g[2] / d)
 			if gb - ga > 0.5 then
@@ -161,7 +200,9 @@ function M.draw(x, w, cy)
 	for _, l in ipairs({A.p.loop_a or false, A.p.loop_b or false}) do
 		if l then draw.box(x + w * l / d - s, cy - 8 * s, x + w * l / d + s, cy + 8 * s, s, t.warn, 1) end
 	end
-	local kr = (5 + 2.6 * th - (M.drag and 1.2 or 0)) * s
+	local knob = (style == 'thick' or style == 'liquid') and 0.9 + 0.1 * th or 1
+	if style == 'liquid' and th < 0.05 then return end
+	local kr = knob * (5 + 2.6 * th - (M.drag and 1.2 or 0)) * s
 	draw.circle(px, cy, kr + 1.5 * s, '000000', 0.18)
 	draw.circle(px, cy, kr, 'FFFFFF', 1)
 	draw.circle(px, cy, kr * (M.drag and 0.62 or 0.4) * min(1, th), t.accent, 1)

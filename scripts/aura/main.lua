@@ -19,6 +19,7 @@ local cards = require('ui/cards')
 local link = require('lib/link')
 local skips = require('lib/skips')
 local start = require('ui/start')
+local around = require('ui/around')
 require('lib/watch')
 require('lib/update')
 local api = require('api')
@@ -112,7 +113,8 @@ function frame()
 
 	draw.start()
 	glass.start(A.theme, A.s)
-	A.zones = {}
+	A.zones, A.living = {}, false
+	around.draw()
 	if progress_wanted() and p.duration and p.duration > 0 and not p.image then
 		-- A thin line for when nothing else is there.
 		local away = 1 - max(0, min(1, bar.pill.show.x))
@@ -123,6 +125,7 @@ function frame()
 		end
 	end
 	start.draw()
+	around.line()
 	menu.under()
 	volume.draw()
 	top.draw()
@@ -131,6 +134,7 @@ function frame()
 	pill.draw()
 	tip.draw()
 	menu.draw()
+	around.cover()
 
 	local shader, ass = glass.finish(), draw.finish()
 	local new = ass ~= sent_ass or shader and shader ~= sent_glass
@@ -150,7 +154,8 @@ function frame()
 	-- Things also move under a pointer that rests.
 	touch()
 	position = nil
-	animating = motion.any()
+	-- Some things move for as long as they are there.
+	animating = motion.any() or A.living
 	if animating then lively() end
 	if animating and busy == 0 then
 		arm()
@@ -307,7 +312,9 @@ end
 local function dress()
 	motion.style, motion.speed = opt.motion, motion.speeds[opt.speed] or motion.speeds.snappy
 	glass.mode, glass.shadow, draw.font = opt.glass, max(0, min(1.5, opt.shadow)), opt.font
-	A.theme = theme.make(opt.theme, opt.accent, opt.glass_strength)
+	glass.blur, glass.bend, glass.fringe = max(0.1, min(2.5, opt.glass_blur)), max(0, min(1, opt.glass_bend)), max(0, min(1, opt.glass_fringe))
+	glass.round = max(0, min(1, opt.roundness))
+	A.theme = theme.make(opt.theme, opt.accent, opt.glass_strength, {ground = opt.theme_ground, ink = opt.theme_ink}, around.color(), {highlight = opt.glass_highlight, color = opt.glass_color})
 end
 
 local function measure()
@@ -319,6 +326,7 @@ local function measure()
 	-- What the shader drew on is gone as soon as the file is.
 	glass.setup(p.vo, d, p.loaded and p.target or nil, (p.rotate or 0) % 180 ~= 0)
 	link.look()
+	around.apply()
 	set_clock()
 	A.request()
 end
@@ -492,6 +500,7 @@ watch('border', 'bool', function(v) p.border = v end)
 watch('title-bar', 'bool', function(v) p.title_bar = v end)
 watch('current-vo', 'string', function(v) p.vo = v measure() end)
 watch('video-target-params', 'native', function(v) p.target = v measure() end)
+watch('video-params/gamma', 'string', function(v) p.source_gamma = v end)
 watch('video-params/rotate', 'number', function(v) p.rotate = v measure() end)
 watch('display-fps', 'number', function(v) p.display_fps = v pace() end)
 watch('container-fps', 'number', function(v) p.film_fps = v pace() end)
@@ -694,6 +703,7 @@ function A.apply()
 	pace()
 	raised = nil
 	start.look()
+	around.apply()
 	if opt.return_to_start then mp.set_property('idle', 'yes') end
 	measure()
 	reveal()

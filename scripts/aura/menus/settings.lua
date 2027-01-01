@@ -52,17 +52,82 @@ end
 
 --[[ Looks ]]
 
+-- A color by hue, strength and light. The hue is remembered, since gray has none.
+local hues = {}
+local function mixer(title, k)
+	local function parts()
+		local v = (A.opt[k]:gsub('^#', ''))
+		if not theme.is_hex(v) then v = theme.presets[v] or theme.presets.violet end
+		local h, s2, l = theme.to_hsl(v)
+		local was = hues[k]
+		if was and was.hex == v then return was.h, was.s, was.l end
+		return h, s2, l
+	end
+	local function put(h, s2, l)
+		local hex = theme.from_hsl(h, s2, l)
+		hues[k] = {hex = hex, h = h, s = s2, l = l}
+		config.set(k, hex)
+	end
+	return {
+		{title = title, heading = true},
+		{kind = 'slider', title = 'Color', key = k, min = 0, max = 355, step = 5, show = function(v) return string.format('%d°', v) end, get = function() return (parts()) end, set = function(v) local _, s2, l = parts() put(v, s2, l) end},
+		{kind = 'slider', title = 'Strength', min = 0, max = 1, step = 0.02, show = percent, get = function() return (select(2, parts())) end, set = function(v) local h, _, l = parts() put(h, v, l) end},
+		{kind = 'slider', title = 'Light', min = 0, max = 1, step = 0.02, show = percent, get = function() return (select(3, parts())) end, set = function(v) local h, s2 = parts() put(h, s2, v) end},
+	}
+end
+local function own_theme()
+	local items = {}
+	for _, list in ipairs({mixer('Ground', 'theme_ground'), mixer('Words', 'theme_ink'), mixer('Accent', 'accent')}) do for _, r in ipairs(list) do items[#items + 1] = r end end
+	return {title = 'Your own theme', keep_open = true, search = false, items = items}
+end
+
 page('Looks', 'palette', function()
-	local colors = {}
+	local colors = {{'theme', 'Of the theme'}, {'picture', 'Of the cover or film'}}
 	for _, n in ipairs({'violet', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'graphite'}) do colors[#colors + 1] = {n, n, theme.ass(theme.rgb(theme.presets[n]))} end
 	return {
-		choice('Theme', 'theme', nil, {{'dark', 'Dark'}, {'light', 'Light'}}),
-		row('color', 'Accent', 'accent', 'Any other color goes in aura.conf, like accent=8f7bff', {choices = colors}),
+		{title = 'Theme', key = 'theme', hint = A.opt.theme == 'custom' and 'Your own' or (theme.themes[A.opt.theme] or theme.themes.dark)[1], open = function()
+			return {title = 'Theme', keep_open = true, search = false, build = function()
+				local items = {}
+				for _, n in ipairs(theme.order) do
+					local t = theme.themes[n]
+					items[#items + 1] = {title = t and t[1] or 'Your own', value = n, active = A.opt.theme == n, separator = n == 'light' or n == 'paper', run = function()
+						-- Each theme comes with an accent that goes with it.
+						if t and t[3] then config.set('accent', 'theme', true) elseif A.opt.accent == 'theme' then config.set('accent', 'violet', true) end
+						config.set('theme', n, true)
+						A.apply()
+						if n == 'custom' then menu.push(own_theme()) else menu.refresh() end
+					end}
+				end
+				return items
+			end}
+		end},
+		choice('Accent', 'accent', 'Any other color goes in aura.conf, like accent=8f7bff', colors),
 		choice('Glass', 'glass', 'Blurred needs vo=gpu-next. Clear has no blur, solid lets nothing through', {{'live', 'Blurred'}, {'tinted', 'Clear'}, {'solid', 'Solid'}}),
 		slider('Tint', 'glass_strength', 'How much color the glass has', 0.1, 0.95, 0.05, percent),
-		slider('Shadow', 'shadow', nil, 0, 1.5, 0.1, percent),
 		slider('Size in a window', 'scale', nil, 0.7, 2, 0.05, percent),
 		slider('Size in fullscreen', 'scale_fullscreen', nil, 0.7, 2.5, 0.05, percent),
+	}
+end, function()
+	return {
+		slider('Blur', 'glass_blur', nil, 0.1, 2.5, 0.1, percent),
+		slider('Bent edges', 'glass_bend', 'Like thick glass', 0, 1, 0.05, percent),
+		slider('Color fringe', 'glass_fringe', 'At bent edges', 0, 1, 0.05, percent),
+		slider('Highlight', 'glass_highlight', 'The thin line around the glass', 0, 3, 0.1, percent),
+		slider('Colors behind it', 'glass_color', nil, 0, 2, 0.1, percent),
+		slider('Shadow', 'shadow', nil, 0, 1.5, 0.1, percent),
+		slider('Roundness', 'roundness', nil, 0, 1, 0.05, percent),
+		choice('Badges', 'badges', 'Resolution, HDR and sound beside the title', {{false, 'Off'}, {true, 'On'}}),
+		choice('Clock in the corner', 'status_line', 'With when it ends, the speed and the battery', {{'off', 'Off'}, {'controls', 'With the controls'}, {'fullscreen', 'In fullscreen'}, {'always', 'Always'}}),
+	}
+end)
+
+page('Glow', 'sparkle', function()
+	return {
+		choice('Glow on black bars', 'glow', 'The film, blurred, where it does not reach the edge', {{'off', 'Off'}, {'fullscreen', 'In fullscreen'}, {'always', 'Always'}}),
+		slider('Strength', 'glow_strength', nil, 0.1, 1, 0.05, percent),
+		slider('Softness', 'glow_spread', nil, 5, 150, 5, plain),
+		slider('Warmth', 'glow_warmth', nil, -1, 1, 0.1, percent),
+		slider('Darker to the edge', 'glow_edge', nil, 0, 1, 0.05, percent),
 	}
 end)
 
@@ -71,6 +136,8 @@ page('Motion', 'motion', function()
 		choice('Style', 'motion', 'Calm moves the same way without the bounce', {{'springy', 'Springy'}, {'calm', 'Calm'}, {'off', 'Off'}}),
 		choice('Speed', 'speed', nil, {{'relaxed', 'Relaxed'}, {'normal', 'Normal'}, {'snappy', 'Snappy'}}),
 		choice('Pointer effects', 'pointer', 'How much panels and icons move for the pointer', {{'off', 'Off'}, {'subtle', 'Subtle'}, {'full', 'Full'}}),
+		choice('Controls come in', 'entrance', nil, {{'slide', 'Slide'}, {'bounce', 'Bounce'}, {'zoom', 'Zoom'}, {'fade', 'Fade'}}),
+		choice('Films open with', 'opening', nil, {{'off', 'Nothing'}, {'fade', 'Fade'}, {'curtain', 'Curtain'}, {'cinema', 'Cinema'}, {'iris', 'Iris'}}),
 		toggle('Full frame rate', 'full_frame_rate', 'Panels move at the rate of the screen while a film plays'),
 	}
 end)
@@ -114,6 +181,7 @@ end
 page('Layout', 'layout', function()
 	return {
 		choice('Timeline', 'timeline', 'A panel of its own, or inside the middle pill', {{'island', 'Own panel'}, {'pill', 'In the pill'}}),
+		choice('Its line', 'timeline_style', 'Wavy and liquid move while they are on screen', {{'normal', 'Normal'}, {'thin', 'Thin'}, {'thick', 'Thick'}, {'wavy', 'Wavy'}, {'liquid', 'Liquid'}}),
 		choice('Right end of it', 'duration', nil, {{'remaining', 'Time left'}, {'total', 'Length'}, {'finish', 'When it ends'}}),
 		toggle('Most replayed', 'most_replayed', 'A curve above the timeline of YouTube videos'),
 		{title = 'Buttons on the left', key = 'left', open = buttons('left', 'Left')},
@@ -226,7 +294,7 @@ local function saved() return store.open('looks') end
 local function look_keys()
 	local keys = {}
 	for _, p in ipairs(pages) do
-		if p.title == 'Looks' or p.title == 'Glass' or p.title == 'Timeline' or p.title == 'Motion' or p.title == 'Layout' or p.title == 'Info' then keys_in(p.rows(), keys) if p.more then keys_in(p.more(), keys) end end
+		if p.title == 'Looks' or p.title == 'Glow' or p.title == 'Motion' or p.title == 'Layout' then keys_in(p.rows(), keys) if p.more then keys_in(p.more(), keys) end end
 	end
 	return keys
 end

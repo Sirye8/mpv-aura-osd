@@ -13,6 +13,7 @@ local kinds = {
 	rise = {30, 0.55}, -- glass lifting towards the pointer
 	press = {42, 0.6}, -- giving way to a click, and coming back
 	bounce = {25, 0.42}, -- something small that was let go
+	slow = {4.2, 1}, -- a film that opens
 	fade = {32, 1}, -- opacity and shade
 }
 local active = {}

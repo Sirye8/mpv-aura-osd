@@ -4,7 +4,7 @@ local mp = require('mp')
 local draw = require('lib/draw')
 -- `subs`: 0 without subtitles on top of the picture, 1 when they move out of the way of the bar, 2 when they stay.
 -- `line`: about how wide the line on screen is, in heights of the picture.
-local M = {line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0)}
+local M = {blur = 1, bend = 0, fringe = 0, round = 1, glow = false, line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0)}
 local MAX = 10 -- as in tools/make-shader.py
 local panes, count = {}, 0
 local path = mp.get_script_directory() .. '/shaders/aura-glass.glsl'
@@ -40,7 +40,7 @@ function M.start(p, s) palette, scale, count = p, s, 0 end
 
 local function by_hand(x0, y0, x1, y1, r, o, cut)
 	local solid = M.mode == 'solid'
-	local body = solid and 1 or (cut and (palette.body[1] + palette.body[2]) / 2 or max(0.62, palette.body[2]))
+	local body = solid and 1 or (cut and max(M.glow and (palette.dark and 0.5 or 0.86) or 0, (palette.body[1] + palette.body[2]) / 2) or max(0.62, palette.body[2]))
 	if M.shadow > 0 then
 		draw.raw(x0 - scale, y0 + 3 * scale, x1 + scale, y1 + 5 * scale, r + scale, '000000', 0.3 * M.shadow * palette.shadow * o, format('\\blur%.1f%s', 7 * scale, cut or ''))
 	end
@@ -56,7 +56,7 @@ function M.pane(x, y, w, h, r, o, over)
 	local x0, y0 = draw.at(x, y)
 	local k = draw.scale()
 	local x1, y1 = x0 + w * k, y0 + h * k
-	r = min(r * k, w * k / 2, h * k / 2)
+	r = min(r * k * M.round, w * k / 2, h * k / 2)
 	if x1 - x0 < 1 or y1 - y0 < 1 or o <= 0.002 then return end
 	if M.live and count < MAX then
 		panes[count + 1] = format('aura_x%d=%.2f,aura_y%d=%.2f,aura_w%d=%.2f,aura_h%d=%.2f,aura_r%d=%.2f,aura_o%d=%.3f',
@@ -84,7 +84,7 @@ function M.finish()
 	used = true
 	for i = #panes, count + 1, -1 do panes[i] = nil end
 	local t, b = palette.tint[1], palette.tint[2]
-	local s = format('aura_n=%d', count)
+	local s = format('aura_n=%d,aura_blur=%.2f,aura_bend=%.2f,aura_fringe=%.2f', count, M.blur, M.bend, M.fringe)
 	if count > 0 then
 		s = format('%s,aura_k=%.3f,aura_sat=%.2f,aura_shadow=%.2f,aura_rim0=%.3f,aura_rim1=%.3f,aura_fit=%.3f,aura_tr=%.4f,aura_tg=%.4f,aura_tb=%.4f,aura_ta=%.3f,aura_br=%.4f,aura_bg=%.4f,aura_bb=%.4f,aura_ba=%.3f,%s',
 			s, scale, palette.sat, M.shadow * palette.shadow, palette.rim[1], palette.rim[2], palette.fit, t[1], t[2], t[3], palette.body[1], b[1], b[2], b[3], palette.body[2], table.concat(panes, ','))

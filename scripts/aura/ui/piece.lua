@@ -58,14 +58,22 @@ function M:begin(x, y, w, h, r)
 	local v = self.show.x
 	if v <= 0.003 then return false end
 	-- It grows out of the edge it is nearest to.
-	local k = (v < 1 and 0.55 + 0.45 * v or 1 + 0.3 * (v - 1)) * self.press.x
+	local how = A.opt.entrance
+	local k, seen = self.press.x, 1
 	local dx, dy = self.lx.x, self.ly.x
 	local room = 14 * A.s
-	if self.edge == 'bottom' then dy = dy + (1 - v) * (A.h - y + room)
+	if how == 'fade' then seen = min(1, v)
+	elseif how == 'zoom' then k, seen = k * (0.7 + 0.3 * v), min(1, v * 1.2)
+	else
+		if how == 'bounce' and v > 1 then v = 1 + (v - 1) * 2.4 end
+		k = k * (v < 1 and 0.55 + 0.45 * v or 1 + 0.3 * (v - 1))
+	end
+	if how == 'fade' or how == 'zoom' then
+	elseif self.edge == 'bottom' then dy = dy + (1 - v) * (A.h - y + room)
 	elseif self.edge == 'top' then dy = dy - (1 - v) * (y + h + room)
 	else dx = dx + (1 - v) * (A.w - x + room) end
-	draw.place(x + w / 2, y + h / 2, k, dx, dy)
-	glass.pane(x, y, w, h, r, 1)
+	draw.place(x + w / 2, y + h / 2, k, dx, dy, seen)
+	glass.pane(x, y, w, h, r, seen)
 	return true
 end
 
