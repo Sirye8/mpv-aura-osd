@@ -381,7 +381,11 @@ function M.activate(event)
 	event.type, event.item, event.value, event.index, event.menu_id = 'activate', item, item.value, index_of(p, item), p.data.id
 	event.modifiers = event.ctrl and 'ctrl' or event.alt and 'alt' or event.shift and 'shift' or nil
 	if not event.action then
-		if item.kind then return adjust(item, 1) end
+		-- A slider or a color is only changed on purpose: with the arrows or on the thing itself.
+		if item.kind then
+			if item.kind == 'toggle' or item.kind == 'choice' then adjust(item, 1) end
+			return
+		end
 		if item.items or item.open then
 			local data = item.items and {title = item.title, items = item.items, id = item.id, callback = p.data.callback, search = item.search, item_actions = item.item_actions} or item.open(event)
 			if data then M.push(data) end

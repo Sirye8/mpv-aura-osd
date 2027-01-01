@@ -91,7 +91,8 @@ local function save_to(name, language)
 		stem = safe(mp.get_property('media-title', 'subtitles'))
 		mp.command_native({name = 'subprocess', playback_only = false, capture_stdout = true, capture_stderr = true, args = files.windows and {'cmd', '/c', 'mkdir', (dir:gsub('/', '\\'))} or {'mkdir', '-p', dir}})
 	end
-	local ending = (name or ''):match('%.(%w+)$') or 'srt'
+	-- Only ever a file of subtitles, whatever the site calls it.
+	local ending = files.kind(name or '', 'sub') and name:match('%.(%w+)$') or 'srt'
 	local base = files.join(dir, stem .. '.' .. safe(language or 'sub'))
 	local to, n = base .. '.' .. ending, 1
 	-- What is there already stays.
