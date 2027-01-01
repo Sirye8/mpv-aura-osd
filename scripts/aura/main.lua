@@ -22,6 +22,10 @@ local start = require('ui/start')
 local around = require('ui/around')
 require('lib/watch')
 require('lib/update')
+local keep = require('lib/keep')
+require('lib/sound')
+require('lib/look')
+local mouse = require('lib/mouse')
 local api = require('api')
 local utils = require('mp.utils')
 local p, opt = A.p, A.opt
@@ -32,6 +36,7 @@ local max, min, abs, ceil = math.max, math.min, math.abs, math.ceil
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
+local put_subs
 local position, told_time
 
 -- Windows wakes programs 64 times a second unless they ask for better, which we do while something moves.
@@ -111,6 +116,7 @@ function frame()
 	last, last_frame = now, now
 	if A.w <= 0 or not A.theme then return end
 
+	put_subs()
 	draw.start()
 	glass.start(A.theme, A.s)
 	A.zones, A.living = {}, false
@@ -351,25 +357,50 @@ local function bind(on)
 	if on then mp.enable_key_bindings('aura_glass', 'allow-hide-cursor') else mp.disable_key_bindings('aura_glass') end
 end
 
+-- What lies on the film keeps the mouse when something else starts to listen.
+function A.on_top() if over_bound then bind(false) bind(true) end end
+
 others.need = function() return menu.visible() or pill.visible() or cards.any() end
 
--- Text subtitles go above the bar while it is there. Those with a layout of their own stay where they were put.
+-- Subtitles go above the bar while it is there, with the same swing. Plain text has a margin for that. Lines with a
+-- style of their own and pictures of text only move with `sub-pos`, and only when mpv may touch them at all; `yes`
+-- allows that without changing how they look.
 local raised, covered = 0, 0
-local lifted = false
+local lift = motion.new(0)
+local margin, place, allowed_by = 0, nil, nil -- what we have set, and what was there before
+local MARK = 0.0137 -- at the end of our places, to know them again in what mpv saved for a file
+local styled = false
+local function set(k, v) mp.command_native_async({'no-osd', 'set', k, tostring(v)}, function() end) end
+function put_subs()
+	local h = lift.x
+	if abs(h - lift.to) < 0.002 then h = lift.to end
+	local by = not styled and h > 0 and math.floor(h * 720 + 0.5) or 0
+	if abs(by - margin) >= 2 or by ~= margin and h == lift.to then margin = by set('sub-margin-y-offset', by) end
+	if styled and h > 0.0005 then
+		local top, bottom = max(0, p.dims.mt or 0), max(0, p.dims.mb or 0)
+		-- Measured on the picture, and a little less, as there is always some room below a line already.
+		local up = max(0, min(45, (h * A.h - bottom) / max(1, A.h - top - bottom) * 100 - 2))
+		if not place then
+			place = {base = p.sub_pos or 100}
+			if p.sub_override == 'no' or p.sub_override == false then allowed_by = 'no' set('sub-ass-override', 'yes') end
+		end
+		local to = math.floor((place.base - up) * 10) / 10 + MARK
+		if not place.now or abs(place.now - to) >= 0.25 or h == lift.to and place.now ~= to then place.now = to set('sub-pos', to) end
+	elseif place then
+		set('sub-pos', place.base)
+		if allowed_by then set('sub-ass-override', allowed_by) end
+		place, allowed_by = nil, nil
+	end
+end
 local function make_room()
 	local h = bar.on and A.h > 0 and (A.h - bar.top) / A.h or 0
 	local above = top.title.on and A.h > 0 and 54 * A.s / A.h or 0
 	if h == raised and above == covered then return end
 	covered = above
-	if h == raised then
-		mp.set_property_native('user-data/osc/margins', {l = 0, r = 0, t = above, b = h})
-		return
-	end
-	raised = h
-	if lifted or (opt.move_subtitles and mp.get_property('sub-align-y') == 'bottom') then
-		local by = opt.move_subtitles and math.floor(h * 720 + 0.5) or 0
-		lifted = by ~= 0
-		mp.set_property_number('sub-margin-y-offset', by)
+	if h ~= raised then
+		raised = h
+		local to = opt.move_subtitles and mp.get_property('sub-align-y') == 'bottom' and h or 0
+		if lift.to ~= to then motion.go(lift, to, to > 0 and 'emerge' or 'sink', 0.002) end
 	end
 	mp.set_property_native('user-data/osc/margins', {l = 0, r = 0, t = above, b = h})
 end
@@ -567,23 +598,41 @@ local sub_track, sub_shown, sub_line
 local drawn = {hdmv_pgs_subtitle = true, dvd_subtitle = true, dvb_subtitle = true, xsub = true}
 local function weigh_subs()
 	local over = sub_track and sub_shown
-	local text = over and sub_track.codec ~= 'ass' and not drawn[sub_track.codec] and opt.move_subtitles
-	glass.subs = not over and 0 or text and 1 or 2
-	-- Pictures of text say nothing about when they are there.
-	local to = over and (drawn[sub_track.codec] or sub_line) and 1 or 0
-	if glass.dense.to == to then return end
-	if glass.live and bar.visible() then
-		motion.go(glass.dense, to, 'fade', 0.004)
-		A.request()
-	else motion.put(glass.dense, to) end
+	styled = over and (sub_track.codec == 'ass' or drawn[sub_track.codec]) or false
+	glass.subs = not over and 0 or opt.move_subtitles and 1 or 2
+	-- Once there was a line, the ground stays the way it is for as long as something is on screen. Changing with each
+	-- line would flicker.
+	local now = over and (drawn[sub_track.codec] or sub_line)
+	if not over then motion.put(glass.dense, 0)
+	elseif now and glass.dense.to == 0 then
+		if glass.live and bar.visible() then
+			motion.go(glass.dense, 1, 'fade', 0.004)
+			A.request()
+		else motion.put(glass.dense, 1) end
+	elseif not now and not shown() then motion.put(glass.dense, 0) end
 end
 mp.observe_property('sub-text', 'string', function(_, v)
 	sub_line = v ~= nil and v ~= ''
 	local long = 0
 	if sub_line then for l in v:gmatch('[^\n]+') do long = max(long, #l:gsub('[\128-\191]', '')) end end
-	glass.line = sub_line and long * 0.021 * mp.get_property_number('sub-scale', 1) + 0.06 or 9
+	if sub_line then
+		local wide = long * 0.021 * mp.get_property_number('sub-scale', 1) + 0.06
+		glass.line = shown() and glass.dense.to == 1 and max(glass.line, wide) or wide
+	end
 	weigh_subs()
 end)
+mp.observe_property('sub-pos', 'number', function(_, v)
+	if not v then return end
+	if abs(v * 10 % 1 - MARK * 10) < 0.002 then
+		-- Ours. Without us having put it there, it was saved for this file while the bar was up.
+		if not place then set('sub-pos', 100) end
+		return
+	end
+	p.sub_pos = v
+	-- Somebody moved them while they are up: that is where they go back to.
+	if place then place.base, place.now = min(100, v + (place.base - (place.now or place.base))), nil A.request() end
+end)
+mp.observe_property('sub-ass-override', 'native', function(_, v) if not place then p.sub_override = v end end)
 mp.observe_property('sub-visibility', 'bool', function(_, v) sub_shown = v weigh_subs() end)
 
 local langs = {}
@@ -704,6 +753,7 @@ function A.apply()
 	raised = nil
 	start.look()
 	around.apply()
+	mouse.apply()
 	if opt.return_to_start then mp.set_property('idle', 'yes') end
 	measure()
 	reveal()
@@ -725,5 +775,6 @@ watch('profile-list', 'native', function(v)
 	for n in pairs(names) do if names[n .. '-no'] then A.has_profiles = true end end
 end)
 A.apply()
+keep.start()
 if opt.click_to_pause then mp.commandv('keybind', 'MBTN_LEFT', 'script-binding ' .. A.name .. '/click') end
 A.request()

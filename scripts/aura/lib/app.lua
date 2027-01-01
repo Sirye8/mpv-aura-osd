@@ -25,6 +25,9 @@ local A = {
 		-- Skipping and looking things up
 		skip_openings = 'button', skip_endings = 'button', skip_recaps = 'button', skip_previews = 'button', skip_sponsors = 'button', skip_button_time = 8, skip_key = 'ENTER',
 		web_skips = 'ask', web_sponsors = 'ask', web_lyrics = 'ask', most_replayed = true, auto_crop = false, sleep_action = 'pause',
+		-- What mpv keeps, and the mouse on the film
+		keep_subtitles = true, keep_sound = true, keep_picture = false,
+		hold_speed = 0, double_click_seek = 0, drag_to_seek = false, drag_up_down = false, drag_subtitles = false, wheel_zoom = false,
 		-- New versions
 		update_check = 'ask', update_install = false,
 		-- Streaming and subtitles

@@ -238,14 +238,24 @@ page('Start and history', 'home', function()
 		toggle('Remember what I watch', 'history', link.on and 'Only on this computer, and never files that are private in rich presence' or 'Only on this computer'),
 	}
 end)
+page('Mouse', 'tap', function()
+	return {
+		toggle('Click to pause', 'click_to_pause', 'From the next start'),
+		choice('Hold to play faster', 'hold_speed', 'Keep the button down on the film', {{0, 'Off'}, {1.5, '1.5×'}, {2, '2×'}, {3, '3×'}}),
+		choice('Double click at the sides', 'double_click_seek', 'Goes back at the left and forward at the right', {{0, 'Off'}, {5, '5 s'}, {10, '10 s'}, {30, '30 s'}}),
+		toggle('Drag sideways to seek', 'drag_to_seek', 'With these on, a window moves by its title bar and not by the film'),
+		toggle('Drag up and down', 'drag_up_down', 'Volume at the right, brightness at the left'),
+		toggle('Drag subtitles up and down', 'drag_subtitles'),
+		toggle('Zoom with Ctrl and the wheel', 'wheel_zoom', 'The middle button moves the picture, a middle click goes back'),
+	}
+end)
 page('Behavior', 'sliders', function()
 	return {
 		toggle('Show events in a pill', 'event_pill', 'Volume, seeking, tracks and so on'),
 		toggle('Show the title on open', 'title_on_load'),
-		toggle('Lift subtitles', 'move_subtitles', 'Above the controls. Styled subtitles stay where they are'),
+		toggle('Lift subtitles', 'move_subtitles', 'Above the controls while those are there'),
 		toggle('Names of buttons', 'tooltips'),
 		toggle('Right click opens the menu', 'right_click_menu', 'Unless input.conf gives the right button something else'),
-		toggle('Click the video to pause', 'click_to_pause', 'From the next start'),
 	}
 end, function()
 	return {

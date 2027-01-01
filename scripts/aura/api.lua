@@ -21,7 +21,7 @@ function A.act(name) do_or(name, menus().act[name]) end
 --[[ Keys ]]
 
 for _, name in ipairs({'menu', 'subtitles', 'audio', 'video', 'playlist', 'chapters', 'editions', 'audio-device', 'stream-quality', 'stream', 'open-file', 'open-link', 'items', 'keybinds', 'profiles',
-	'picture', 'settings', 'download-subtitles', 'load-subtitles', 'load-audio', 'load-video', 'open-folder', 'history', 'bookmarks', 'dialogue', 'speed', 'sleep'}) do
+	'picture', 'settings', 'download-subtitles', 'load-subtitles', 'load-audio', 'load-video', 'open-folder', 'history', 'bookmarks', 'dialogue', 'speed', 'sleep', 'subtitle-style', 'sound', 'looks', 'shaders'}) do
 	mp.add_key_binding(nil, name, function() A.menu(name) end)
 end
 for _, name in ipairs({'next', 'prev', 'first', 'last', 'next-file', 'prev-file', 'first-file', 'last-file', 'shuffle', 'delete-file-next', 'delete-file-prev', 'delete-file-quit',

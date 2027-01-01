@@ -67,7 +67,7 @@ function M.pane(x, y, w, h, r, o, over)
 		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
 		-- Lines stand in the middle; what is beside one stays as clear as it is.
 		local mid, half = (video[1] + video[3]) / 2, M.line * (video[4] - video[2]) / 2
-		local dense = M.subs > 0 and x1 > mid - half and x0 < mid + half and (over == 'menu' and 0.6 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
+		local dense = M.subs > 0 and x1 > mid - half and x0 < mid + half and (over == 'menu' and 0.84 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
 		-- They are nearly always at the bottom; what is higher up stays as clear as it is.
 		if dense > 0.004 and y1 > video[2] + (video[4] - video[2]) * 0.7 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
 		if x0 >= video[1] - 0.5 and y0 >= video[2] - 0.5 and x1 <= video[3] + 0.5 and y1 <= video[4] + 0.5 then return end

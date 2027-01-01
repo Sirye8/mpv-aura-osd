@@ -32,6 +32,9 @@ On the start screen the arrows move, Enter picks, Delete removes a film from the
 | `stream`, `stream-quality` | Tools for videos from the web |
 | `profiles` | Profiles that come in pairs, see below |
 | `picture` | Aspect ratio, zoom, colors |
+| `looks`, `shaders` | Ready-made looks, and your own shaders with what they cost |
+| `subtitle-style` | Font, color, outline and box of the subtitles |
+| `sound` | Evens out loudness, equalizer, speakers |
 | `audio-device` | Where the sound goes |
 | `keybinds` | Search through every key and command |
 | `settings` | mpv-aura-osd's settings |

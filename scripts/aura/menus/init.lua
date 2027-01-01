@@ -80,6 +80,7 @@ function M.subtitles()
 			items[#items + 1] = {title = 'Find online', icon = 'download', open = function() return require('menus/subs').menu() end}
 			if #items > 2 then
 				items[#items + 1] = {title = 'Second subtitles', icon = 'subtitles', open = M.second}
+				items[#items + 1] = {title = 'How they look', icon = 'font', open = function() return require('menus/player').subtitle_style() end}
 				items[#items + 1] = {title = 'Timing and size', icon = 'sliders', open = M.subtitle_options}
 			end
 			return items
@@ -89,7 +90,12 @@ end
 function M.second()
 	return {title = 'Second subtitles', watch = {'track-list', 'current-tracks/sub2/id'}, build = function()
 		local items = track_items('sub', 'sub2')
+		for _, i in ipairs(items) do i.keep_open = true end
 		table.insert(items, 1, off_row('secondary-sid', get('current-tracks/sub2/id')))
+		if get('current-tracks/sub2/id') then
+			items[#items].separator = true
+			for _, r in ipairs(require('menus/player').second_style()) do items[#items + 1] = r end
+		end
 		return items
 	end}
 end
@@ -114,6 +120,7 @@ function M.audio()
 				items[#items].separator = true
 			end
 			items[#items + 1] = {title = 'Open a file', icon = 'open', open = function() return M.load('audio') end}
+			items[#items + 1] = {title = 'Sound', icon = 'sliders', open = function() return require('menus/player').sound() end}
 			items[#items + 1] = {title = 'Output device', icon = 'device', open = M['audio-device']}
 			items[#items + 1] = slider('Delay', 'audio-delay', -5, 5, 0.05, ms, 0, 'clock')
 			return items
@@ -334,6 +341,8 @@ end
 
 function M.picture()
 	return {title = 'Picture', type = 'picture', keep_open = true, watch = {'video-aspect-override', 'video-rotate', 'deinterlace', 'brightness', 'contrast', 'saturation', 'gamma', 'hue', 'video-zoom', 'panscan', 'deband'}, items = {
+		{title = 'Looks', icon = 'palette', open = function() return require('menus/player').looks() end},
+		{title = 'Shaders', icon = 'wand', separator = true, open = function() return require('menus/player').shaders() end},
 		{title = 'Aspect ratio', kind = 'choice', choices = {{-1, 'Default'}, {16 / 9, '16:9'}, {4 / 3, '4:3'}, {2.35, '2.35:1'}, {1, '1:1'}},
 			get = function() local v = live('video-aspect-override', -1) for _, r in ipairs({16 / 9, 4 / 3, 2.35, 1}) do if math.abs(v - r) < 0.01 then return r end end return -1 end,
 			set = function(v) A.run('no-osd', 'set', 'video-aspect-override', v == -1 and 'no' or v) end},
@@ -576,6 +585,7 @@ function M.ask_text(title, now, done)
 	menu.push(data)
 	data.on_search(data.query)
 end
+for name, fn in pairs({['subtitle-style'] = 'subtitle_style', sound = 'sound', shaders = 'shaders', looks = 'looks'}) do M[name] = function() return require('menus/player')[fn]() end end
 for _, n in ipairs({'bookmarks', 'dialogue', 'speed', 'sleep'}) do M[n] = function() return require('menus/watch')[n]() end end
 function M.settings() return require('menus/settings').menu() end
 M['stream-quality'] = function() return require('menus/stream').quality() end
