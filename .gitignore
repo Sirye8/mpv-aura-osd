@@ -7,6 +7,8 @@ __pycache__/
 *.pyc
 *.log
 *.zip
+# Only releases have it
+/scripts/aura/lib/key.lua
 # The helper for torrents
 /helper/librqbit/
 /helper/librqbit.orig/

@@ -21,5 +21,7 @@ jobs:
           find scripts -name '*.lua' -print0 | xargs -0 -I{} luajit -bl {} /dev/null
       - name: Check that aura.conf matches the defaults
         run: python3 tools/check-config.py
+      - name: Check that a release can be packed
+        run: python3 tools/pack.py --no-key
       - name: Check that the shader is up to date
         run: python3 tools/make-shader.py && git diff --exit-code
