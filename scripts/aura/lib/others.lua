@@ -3,7 +3,7 @@
 local mp = require('mp')
 local A = require('lib/app')
 local M = {boxes = {}, need = function() return false end}
-local there, asking = false, false
+local there, asking, told = false, false, false
 local abs, tonumber = math.abs, tonumber
 
 local function look()
@@ -38,6 +38,7 @@ end
 
 mp.observe_property('glsl-shaders', 'native', function(_, list)
 	there = false
+	if told then return end
 	for _, s in ipairs(list or {}) do if s:find('panel%-blur%.glsl$') or s:find('panel%-frost%.glsl$') then there = true end end
 	if not there then
 		if #M.boxes > 0 then M.boxes = {} A.request() end
@@ -70,6 +71,15 @@ function M.below(x, y, w, h, up)
 		y = up and b[2] - 10 * A.s - h or b[4] + 10 * A.s
 	end
 	return y
+end
+
+-- With the link there is nothing to guess: they are told to us.
+function M.set(list)
+	told, there = true, false
+	timer:kill()
+	M.boxes = {}
+	for _, b in ipairs(list) do if type(b) == 'table' and b[4] then M.boxes[#M.boxes + 1] = b end end
+	A.request()
 end
 
 return M

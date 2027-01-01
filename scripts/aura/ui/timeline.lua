@@ -5,34 +5,27 @@ local motion = require('lib/motion')
 local draw = require('lib/draw')
 local text = require('lib/text')
 local theme = require('lib/theme')
+local skips = require('lib/skips')
 local tip = require('ui/tip')
 local M = {thick = motion.new(0), over = false, drag = nil}
 local max, min, abs, floor = math.max, math.min, math.abs, math.floor
 local x0, x1 = 0, 1 -- in window pixels, after the last draw
-local ranges, ranges_for = {}, nil
+local ranges, ranges_for, ranges_opt = {}, nil, nil
+local heat, heat_for
 
-local patterns = {
-	openings = {'^op ', '^op$', ' op$', '^opening', ' opening$', 'オープニング'},
-	endings = {'^ed ', '^ed$', ' ed$', '^ending', ' ending$', 'エンディング'},
-	intros = {'^intro$', ' intro$', '^avant$', '^prologue$'},
-	outros = {'^outro$', ' outro$', '^closing$', '^closing ', '^preview$', '^pv$'},
-}
+local group = {opening = 'openings', ending = 'endings', intro = 'intros', recap = 'recaps', preview = 'previews', sponsor = 'sponsors'}
 
--- Openings and the like, by the names of the chapters.
+-- Openings and the like, each in its color.
 local function find_ranges()
-	if ranges_for == A.p.chapters then return end
-	ranges_for, ranges = A.p.chapters, {}
+	if ranges_for == skips.version and ranges_opt == A.opt.chapter_ranges then return end
+	ranges_for, ranges_opt, ranges = skips.version, A.opt.chapter_ranges, {}
 	local colors = {}
-	for kind, hex in A.opt.chapter_ranges:gmatch('(%w+):(%x%x%x%x%x%x)') do colors[kind] = theme.ass(theme.rgb(hex)) end
-	for i, c in ipairs(A.p.chapters) do
-		local title = (c.title or ''):lower()
-		for kind, list in pairs(patterns) do
-			if colors[kind] then
-				for _, p in ipairs(list) do
-					if title:find(p) then ranges[i] = colors[kind] break end
-				end
-			end
-		end
+	for _, list in ipairs({require('lib/config').default('chapter_ranges') or '', A.opt.chapter_ranges}) do
+		for kind, hex in list:gmatch('(%w+):(%w+)') do colors[kind] = hex:match('^%x%x%x%x%x%x$') and theme.ass(theme.rgb(hex)) or nil end
+	end
+	for _, seg in ipairs(skips.list) do
+		local c = colors[group[seg.kind]]
+		if c then ranges[#ranges + 1] = {seg.from, seg.to, c} end
 	end
 end
 
@@ -124,27 +117,33 @@ function M.draw(x, w, cy)
 	local parts, last = {}, x
 	local chapters = A.p.chapters
 	local gap = 1.4 * s
-	local color
-	for i, c in ipairs(chapters) do
+	for _, c in ipairs(chapters) do
 		local cx = x + w * max(0, min(1, c.time / d))
 		if cx - last > 5 * s and x + w - cx > 3 * s then
-			parts[#parts + 1] = {last, cx - gap, color}
+			parts[#parts + 1] = {last, cx - gap}
 			last = cx + gap
 		end
-		color = ranges[i]
 	end
-	parts[#parts + 1] = {last, x + w, color}
+	parts[#parts + 1] = {last, x + w}
 	for i, p in ipairs(parts) do
 		local a, b = p[1], p[2]
 		local grow = mx and mx >= a - gap and mx <= b + gap and #parts > 1 and 1.2 * s * th or 0
 		local y0, y1, r = cy - half - grow, cy + half + grow, (i == 1 or i == #parts) and half + grow or 1.2 * s
-		draw.box(a, y0, b, y1, r, p[3] or t.wash, p[3] and 0.45 or t.track)
+		draw.box(a, y0, b, y1, r, t.wash, t.track)
 		for _, c in ipairs(A.cache or {}) do
 			local ca, cb = max(a, x + w * c[1] / d), min(b, x + w * c[2] / d)
 			if cb - ca > 0.5 then draw.box(ca, y0, cb, y1, r, t.wash, t.track * 0.8) end
 		end
 		if mx and mx > a and mx > px then draw.box(max(a, px), y0, min(b, mx), y1, r, t.wash, 0.16 * th) end
-		if px > a then draw.box(a, y0, min(b, px), y1, r, p[3] and p[3] or t.accent, 1) end
+		if px > a then draw.box(a, y0, min(b, px), y1, r, t.accent, 1) end
+		for _, g in ipairs(ranges) do
+			local ga, gb = max(a, x + w * g[1] / d), min(b, x + w * g[2] / d)
+			if gb - ga > 0.5 then
+				local gr = (ga <= a + 1 or gb >= b - 1) and r or 1.2 * s
+				draw.box(ga, y0, gb, y1, gr, g[3], 0.5)
+				if px > ga then draw.box(ga, y0, min(gb, px), y1, gr, g[3], 1) end
+			end
+		end
 	end
 	for _, l in ipairs({A.p.loop_a or false, A.p.loop_b or false}) do
 		if l then draw.box(x + w * l / d - s, cy - 8 * s, x + w * l / d + s, cy + 8 * s, s, t.warn, 1) end
@@ -155,12 +154,20 @@ function M.draw(x, w, cy)
 	draw.circle(px, cy, kr * (M.drag and 0.62 or 0.4) * min(1, th), t.accent, 1)
 end
 
+-- What the clock says so many seconds from now, the way the system writes it.
+function M.clock(left)
+	local s = os.date(A.opt.clock == '12' and '%I:%M %p' or '%H:%M', os.time() + floor((left or 0) + 0.5))
+	return (s:gsub('^0(%d:%d%d [AP])', '%1'))
+end
+
 function M.labels()
 	local d = A.p.duration
 	local pos = M.position()
 	if not d then return text.time(pos), '' end
 	if A.opt.duration == 'total' then return text.time(pos), text.time(d) end
-	return text.time(pos), '-' .. text.time(max(0, d - pos) / max(0.01, A.p.speed))
+	local left = max(0, d - pos) / max(0.01, A.p.speed)
+	if A.opt.duration == 'finish' then return text.time(pos), M.clock(left) end
+	return text.time(pos), '-' .. text.time(left)
 end
 
 return M
