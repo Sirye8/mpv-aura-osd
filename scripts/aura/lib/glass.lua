@@ -4,9 +4,9 @@ local mp = require('mp')
 local draw = require('lib/draw')
 -- `subs`: 0 without subtitles on top of the picture, 1 when they move out of the way of the bar, 2 when they stay.
 -- `line`: about how wide the line on screen is, in heights of the picture.
-local M = {blur = 1, bend = 0, fringe = 0, round = 1, glow = false, line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0), signs = require('lib/motion').new(0)}
+local M = {blur = 1, bend = 0, fringe = 0, round = 1, glow = false, line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0), signs = false, hold = false}
 local MAX = 10 -- as in tools/make-shader.py
-local panes, count = {}, 0
+local panes, count, shown = {}, 0, 0 -- `shown` counts what is not for the shader too
 local path = mp.get_script_directory() .. '/shaders/aura-glass.glsl'
 local format, max, min = string.format, math.max, math.min
 local video = {0, 0, 0, 0}
@@ -42,8 +42,8 @@ function M.setup(vo, dims, params, rotated, out)
 	end
 end
 
-function M.count() return count end
-function M.start(p, s) palette, scale, count, M.places = p, s, 0, {} end
+function M.count() return shown end
+function M.start(p, s) palette, scale, count, shown, M.places, M.behind.used = p, s, 0, 0, {}, false end
 function M.palette() return palette end
 
 local function rim(x0, y0, x1, y1, r, o, cut)
@@ -56,9 +56,9 @@ local function shade(x0, y0, x1, y1, r, o, cut)
 	draw.raw(x0 - scale, y0 + 3 * scale, x1 + scale, y1 + 5 * scale, r + scale, '000000', 0.3 * M.shadow * palette.shadow * o, format('\\blur%.1f%s', 7 * scale, cut or ''))
 end
 
-local function by_hand(x0, y0, x1, y1, r, o, cut)
+local function by_hand(x0, y0, x1, y1, r, o, cut, dense)
 	local solid = M.mode == 'solid'
-	local body = solid and 1 or (cut and max(M.glow and (palette.dark and 0.5 or 0.86) or 0, (palette.body[1] + palette.body[2]) / 2) or max(0.62, palette.body[2]))
+	local body = dense or solid and 1 or (cut and max(M.glow and (palette.dark and 0.5 or 0.86) or 0, (palette.body[1] + palette.body[2]) / 2) or max(0.62, palette.body[2]))
 	if M.shadow > 0 then
 		shade(x0, y0, x1, y1, r, o, cut)
 	end
@@ -74,6 +74,29 @@ function M.pane(x, y, w, h, r, o, over)
 	local x1, y1 = x0 + w * k, y0 + h * k
 	r = min(r * k * M.round, w * k / 2, h * k / 2)
 	if x1 - x0 < 1 or y1 - y0 < 1 or o <= 0.002 then return end
+	shown = shown + 1
+	local low = y1 - video[2]
+	local tall = video[4] - video[2]
+	-- mpv puts signs and lines on the picture after the shader. Where they can lie on the glass, all of it is drawn here
+	-- above them, with its shadow. What pops up near the bar always is while there are subtitles, and a menu once there was
+	-- a line: changing with each line or jump could be seen.
+	local covers = M.live and (M.signs or M.hold and M.behind.ready()
+		or M.subs > 0 and (over == 'menu' and M.dense.to == 1 or over == true and low > tall * 0.55))
+	local mid, half = (video[1] + video[3]) / 2, M.line * tall / 2
+	if covers then
+		if M.behind.has() then
+			M.behind.used = true
+			if M.shadow > 0 then
+				draw.raw(x0 - scale, y0 + 2 * scale, x1 + scale, y1 + 4 * scale, r + scale, '000000', min(1, 0.62 * M.shadow * palette.shadow) * o, format('\\blur%.1f', 8 * scale))
+			end
+			M.behind.pane(x0, y0, x1, y1, r, o, palette)
+			if over and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, (over == 'menu' and 0.28 or 0.12) * o) end
+			rim(x0, y0, x1, y1, r, o)
+			return
+		end
+		-- No picture of the film yet.
+		if M.signs then return by_hand(x0, y0, x1, y1, r, o, nil, 0.98) end
+	end
 	if M.live and count < MAX then
 		panes[count + 1] = format('aura_x%d=%.2f,aura_y%d=%.2f,aura_w%d=%.2f,aura_h%d=%.2f,aura_r%d=%.2f,aura_o%d=%.3f',
 			count, x0 - video[1], count, y0 - video[2], count, x1 - x0, count, y1 - y0, count, r, count, o)
@@ -81,33 +104,9 @@ function M.pane(x, y, w, h, r, o, over)
 		M.places[count] = {x0 - video[1], y0 - video[2], x1 - video[1], y1 - video[2]}
 		-- A lot of text needs a calmer ground than a few icons.
 		if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
-		-- Drawn signs can cover the whole picture, and this glass with it.
-		local signs = (M.signs.x > 0.5 or M.hold and M.behind.ready()) and 0.98 * o or 0
-		if signs > 0 then
-			-- Without the shader there is no shadow either.
-			if M.rests and M.shadow > 0 then
-				draw.raw(x0 - scale, y0 + 2 * scale, x1 + scale, y1 + 4 * scale, r + scale, '000000', min(1, 0.62 * M.shadow * palette.shadow) * o, format('\\blur%.1f', 8 * scale))
-			end
-			if M.behind and M.behind.pane(x0, y0, x1, y1, r, o, palette) then
-				if over == 'menu' and palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * o) end
-				rim(x0, y0, x1, y1, r, o)
-			else draw.raw(x0, y0, x1, y1, r, palette.flat, signs) end
-		end
-		-- Subtitles are drawn after the shader, so a line of them would run through the words on the glass.
-		-- Lines stand in the middle; what is beside one stays as clear as it is.
-		local mid, half = (video[1] + video[3]) / 2, M.line * (video[4] - video[2]) / 2
-		-- What can lie on a line gets the glass that is used above signs, as soon as there is a picture for it.
-		if signs == 0 and over and x1 > mid - half and x0 < mid + half and y1 > video[2] + (video[4] - video[2]) * 0.7 then
-			M.crossing = true
-			if M.lines and M.behind.pane(x0, y0, x1, y1, r, o, palette) then
-				signs = 1
-				if palette.body[1] < 0.6 then draw.raw(x0, y0, x1, y1, r, palette.flat, (over == 'menu' and 0.28 or 0.12) * o) end
-				rim(x0, y0, x1, y1, r, o)
-			end
-		end
-		local dense = M.subs > 0 and x1 > mid - half and x0 < mid + half and (over == 'menu' and 0.84 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
-		-- They are nearly always at the bottom; what is higher up stays as clear as it is.
-		if dense > signs and dense > 0.004 and y1 > video[2] + (video[4] - video[2]) * 0.7 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
+		-- Lines stand in the middle; what is beside one stays as clear as it is. They are nearly always at the bottom.
+		local dense = M.subs > 0 and x1 > mid - half and x0 < mid + half and low > tall * 0.7 and (over == 'menu' and 0.84 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
+		if dense > 0.004 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
 		if x0 >= video[1] - 0.5 and y0 >= video[2] - 0.5 and x1 <= video[3] + 0.5 and y1 <= video[4] + 0.5 then return end
 		by_hand(x0, y0, x1, y1, r, o, format('\\iclip(%d,%d,%d,%d)', video[1], video[2], video[3], video[4]))
 	else

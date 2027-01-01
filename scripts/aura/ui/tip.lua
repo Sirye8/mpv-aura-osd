@@ -14,10 +14,12 @@ end)
 timer:kill()
 local floor, max, min = math.floor, math.max, math.min
 
+-- Without waiting for mpv, which can be busy with a picture.
+local function ask(...) mp.command_native_async({'script-message-to', 'thumbfast', ...}, function() end) end
 local function clear_thumb()
 	if shown_thumb then
 		shown_thumb = nil
-		mp.commandv('script-message-to', 'thumbfast', 'clear')
+		ask('clear')
 	end
 end
 
@@ -75,7 +77,7 @@ function M.draw()
 		local key = floor(c.at * 10) .. ':' .. px .. ':' .. py
 		if key ~= shown_thumb then
 			shown_thumb = key
-			mp.commandv('script-message-to', 'thumbfast', 'thumb', c.at, px, py)
+			ask('thumb', tostring(c.at), tostring(px), tostring(py))
 		end
 	end
 end

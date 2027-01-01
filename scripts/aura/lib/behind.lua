@@ -10,7 +10,7 @@ local max, min, floor, format = math.max, math.min, math.floor, string.format
 local W, H = 48, 27
 local was, is -- colors before and now
 local melt = motion.new(1)
-local busy, slow, last, plain = false, 2, -9, false
+local busy, last, plain, plain_now = false, -9, false, false
 
 -- Takes the tint of the glass off again. Only roughly, which is enough for a blur.
 local function bare(r, g, b, t, palette)
@@ -68,47 +68,56 @@ local function patches(shot, panes, palette, as_is)
 	return soft
 end
 
+--[[ A picture of the film takes 30 to 70 ms in which nothing else is drawn, and twice that with the signs in it, because mpv
+then has to make all of them in another size. So there is one when the glass comes, one after a jump, and after that
+only while everything rests. The signs are left out while the film plays. ]]
 local again = mp.add_timeout(1, function() M.look() end)
 again:kill()
-function M.look()
-	if busy then return end
+local hurry = false
+local function later(t) again:kill() again.timeout = t again:resume() end
+function M.look(now)
+	hurry = hurry or now or false
+	if busy or not M.on then return end
 	again:kill()
-	-- Each one can cost a picture of the film. A sign that moves changes with every picture, so they keep a distance.
 	local began = mp.get_time()
-	if began - last < 1 then again.timeout = 1 - began + last again:resume() return end
-	busy, last = true, began
+	if began - last < 0.5 then return later(0.5 - began + last) end
+	if is and not hurry then
+		-- Nobody looks through it, or somebody would see it stop.
+		if not M.used or not A.rests() and began - last < 4 then return later(0.3) end
+	end
+	hurry, busy, last = false, true, began
 	-- A film in a window of its own size comes with our glass on it.
 	local glass = require('lib/glass')
-	local panes, palette = glass.live and glass.same and glass.places or {}, glass.palette()
-	mp.command_native_async({name = 'screenshot-raw', flags = 'subtitles', format = 'bgr0'}, function(ok, shot)
+	local panes, palette, as_is = glass.live and glass.same and not glass.rests and glass.places or {}, glass.palette(), plain
+	mp.command_native_async({name = 'screenshot-raw', flags = A.p.pause and 'subtitles' or 'video', format = 'bgr0'}, function(ok, shot)
 		busy = false
 		if not M.on then return end
-		local new = ok and patches(shot, panes, palette, plain)
+		local new = ok and patches(shot, panes, palette, as_is)
 		if new then
 			-- What is half melted now is where the next one starts.
-			if is and was and melt.x < 0.99 then for i = 0, W * H - 1 do local a, b = was[i], is[i] for c = 1, 3 do a[c] = a[c] + (b[c] - a[c]) * melt.x end end
+			if is and was and melt.x < 0.99 then
+				for i = 0, W * H - 1 do local a, b = was[i], is[i] for c = 1, 3 do a[c] = a[c] + (b[c] - a[c]) * melt.x end a[4] = nil end
 			else was = is end
-			-- The first one comes a moment after the sign. Until then the glass is dark, so it starts from there.
-			if not was and plain then motion.put(melt, 1)
-			elseif not was then
-				was = {}
-				for i = 0, W * H - 1 do was[i] = {0.03, 0.03, 0.03} end
-			end
 			is = new
-			if was then motion.put(melt, 0) motion.go(melt, 1, 'fade', 0.01) end
+			if was and not as_is and M.used then motion.put(melt, 0) motion.go(melt, 1, 'fade', 0.01) else motion.put(melt, 1) end
+			plain_now = as_is
 			A.request()
 		end
-		-- A slow computer is asked less often.
-		slow = max(2, min(5, (mp.get_time() - began) * 20))
-		if not A.p.pause then again.timeout = slow again:resume() end
+		if hurry then M.look(true) elseif not A.p.pause then later(2.5) end
 	end)
 end
--- `still` is for glass that is already there, with nothing on it: no dark start.
-function M.start(still) if not M.on then M.on, last, plain = true, -9, still M.look() end end
-function M.ready() return is ~= nil and melt.x > 0.97 end
-function M.stop() M.on, was, is = false, nil, nil again:kill() end
-mp.register_event('playback-restart', function() if M.on then M.look() end end)
-mp.observe_property('pause', 'bool', function() if M.on then M.look() end end)
+function M.start() if not M.on then M.on, last = true, -9 M.look(true) end end
+function M.stop() M.on, was, is, plain, plain_now = false, nil, nil, false, false again:kill() end
+-- For glass that is there already and must not change its looks: takes the colors as they are, until `done`.
+function M.freeze() plain, last = true, -9 if M.on then M.look(true) else M.start() end end
+function M.thaw()
+	plain = false
+	if plain_now then is, was, plain_now, last = nil, nil, false, -9 M.look(true) end
+end
+function M.ready() return is ~= nil and plain_now end
+function M.has() return M.on and is ~= nil end
+mp.register_event('playback-restart', function() M.look(true) end)
+mp.observe_property('pause', 'bool', function() M.look() end)
 
 local function color(c, d, palette, t, white)
 	local r, g, b = c[1], c[2], c[3]
@@ -142,32 +151,50 @@ local function color(c, d, palette, t, white)
 	return format('%02X%02X%02X', one(b, 3), one(g, 2), one(r, 1))
 end
 
--- Returns whether it could. In window pixels, like `draw.raw`.
+-- In window pixels, like `draw.raw`. Only when there is a picture, see `has`.
 function M.pane(x0, y0, x1, y1, r, o, palette)
-	if not M.on or not is then return false end
 	local d = A.p.dims
 	local vx, vy = d.ml or 0, d.mt or 0
-	local vw, vh = (d.w or A.w) - vx - (d.mr or 0), (d.h or A.h) - vy - (d.mb or 0)
-	if vw < 1 or vh < 1 then return false end
+	local vw, vh = max(1, (d.w or A.w) - vx - (d.mr or 0)), max(1, (d.h or A.h) - vy - (d.mb or 0))
 	local cw, ch = vw / W, vh / H
-	local function at(x, y, t)
-		local i = max(0, min(H - 1, floor((y - vy) / ch))) * W + max(0, min(W - 1, floor((x - vx) / cw)))
-		return color(is[i], was and was[i], palette, t)
+	-- The mean of what lies there.
+	local a, b = {}, {}
+	local function mean(g, out, i0, i1, j0, j1)
+		local r, gr, bl, n, own = 0, 0, 0, 0, false
+		for j = j0, j1 do
+			for i = i0, i1 do
+				local c = g[j * W + i]
+				if c[4] and not own then r, gr, bl, n, own = 0, 0, 0, 0, true end
+				if c[4] or not own then r, gr, bl, n = r + c[1], gr + c[2], bl + c[3], n + 1 end
+			end
+		end
+		out[1], out[2], out[3], out[4] = r / n, gr / n, bl / n, own or nil
+		return out
 	end
-	draw.raw(x0, y0, x1, y1, r, at((x0 + x1) / 2, (y0 + y1) / 2, 0.5), o)
-	local nx, ny = max(1, math.ceil((x1 - x0) / cw - 0.2)), max(1, math.ceil((y1 - y0) / ch - 0.2))
+	local function at(ax, ay, bx, by, t)
+		local i0, i1 = max(0, min(W - 1, floor((ax - vx) / cw))), max(0, min(W - 1, floor((bx - vx) / cw - 0.01)))
+		local j0, j1 = max(0, min(H - 1, floor((ay - vy) / ch))), max(0, min(H - 1, floor((by - vy) / ch - 0.01)))
+		return color(mean(is, a, i0, max(i0, i1), j0, max(j0, j1)), was and melt.x < 1 and mean(was, b, i0, max(i0, i1), j0, max(j0, j1)), palette, t)
+	end
+	draw.raw(x0, y0, x1, y1, r, at(x0, y0, x1, y1, 0.5), o)
+	-- Large soft pieces: each has to be blurred again whenever it moves.
+	local nx, ny = max(1, floor((x1 - x0) / cw / 1.8 + 0.5)), max(1, floor((y1 - y0) / ch / 1.8 + 0.5))
+	if nx * ny < 2 then return end
 	local w, h = (x1 - x0) / nx, (y1 - y0) / ny
 	local soft = min(w, h) * 0.28
-	local round = draw.path(x0, y0, x1, y1, r)
+	local round
 	local straight = format('\\clip(%d,%d,%d,%d)', floor(x0 + 0.5), floor(y0 + 0.5), floor(x1 + 0.5), floor(y1 + 0.5))
 	for j = 0, ny - 1 do
 		for i = 0, nx - 1 do
-			local a, b = x0 + i * w, y0 + j * h
-			local corner = (a - w * 0.6 < x0 + r or a + w * 1.6 > x1 - r) and (b - h * 0.6 < y0 + r or b + h * 1.6 > y1 - r)
-			draw.raw(a - w * 0.3, b - h * 0.3, a + w * 1.3, b + h * 1.3, 0, at(a + w / 2, b + h / 2, ny > 1 and j / (ny - 1) or 0.5), o, format('\\blur%.1f%s', soft, corner and '\\clip(4,' .. round .. ')' or straight))
+			local px, py = x0 + i * w, y0 + j * h
+			local cut = straight
+			if (px - w * 0.6 < x0 + r or px + w * 1.6 > x1 - r) and (py - h * 0.6 < y0 + r or py + h * 1.6 > y1 - r) then
+				round = round or format('\\clip(4,%s)', draw.path(x0, y0, x1, y1, r))
+				cut = round
+			end
+			draw.raw(px - w * 0.3, py - h * 0.3, px + w * 1.3, py + h * 1.3, 0, at(px, py, px + w, py + h, ny > 1 and j / (ny - 1) or 0.5), o, format('\\blur%.1f%s', soft, cut))
 		end
 	end
-	return true
 end
 
 return M

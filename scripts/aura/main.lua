@@ -37,8 +37,9 @@ local max, min, abs, ceil = math.max, math.min, math.abs, math.ceil
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
-local make_room, put_subs, keep_apart, on_line, weigh_signs
+local make_room, put_subs, keep_apart, weigh_signs
 local position, told_time
+local pointed = 0
 
 -- Windows wakes programs 64 times a second unless they ask for better, which we do while something moves.
 local exact, sharper = false, false
@@ -101,7 +102,7 @@ local function let_go()
 	holds = holds - 1
 	if holds > 0 then return end
 	glass.hold, glass.rests = false, false
-	weigh_signs()
+	behind.thaw()
 	A.request()
 end
 function A.screenshot(flags, done)
@@ -113,7 +114,7 @@ function A.screenshot(flags, done)
 	if not (glass.live and glass.same) or glass.count() == 0 then return take() end
 	holds = holds + 1
 	glass.hold = true
-	behind.start(true)
+	behind.freeze()
 	local began = mp.get_time()
 	local wait
 	wait = mp.add_periodic_timer(0.015, function()
@@ -197,7 +198,6 @@ function frame()
 	make_room()
 	local shader, ass = glass.finish(), draw.finish()
 	keep_apart(glass.live and glass.count() > 0)
-	if on_line() then weigh_signs() end
 	link.boxed(not motion.any())
 	local new = ass ~= sent_ass or shader and shader ~= sent_glass
 	if ass ~= sent_ass then
@@ -250,6 +250,8 @@ function arm()
 end
 A.interval = 1 / 60 - 0.0006
 
+-- Nothing moves, and the pointer has not for a while.
+function A.rests() return not motion.any() and mp.get_time() - pointed > 0.3 end
 function A.request()
 	if busy > 0 then again = true return end
 	if pending or ticker:is_enabled() then return end
@@ -450,33 +452,33 @@ end
 -- is glass. mpv-rich-presence does the same, so whoever still has glass takes over when the other one is done.
 local apart, blended = false, nil
 -- Whether a sign with drawings is there. The text of one can be a megabyte, so it is only read while there is glass.
-local sign, under = nil, false
-function weigh_signs(new)
-	local drawn = sign and sign:find('\\p[1-9]') and true or false
-	glass.lines = not drawn and sign ~= nil and sign ~= '' and under
-	if drawn or glass.lines then
-		if not behind.on then behind.start() elseif new then behind.look() end
-	elseif not glass.hold then behind.stop() end
-	local to = drawn and 1 or 0
-	if glass.signs.x ~= to then motion.put(glass.signs, to) A.request() end
+local sign, jumped, typeset = nil, false, false
+function weigh_signs()
+	-- Made of drawings, or words with a place of their own.
+	local drawn = sign and (sign:find('\\p[1-9]') or sign:find('\\pos%(') or sign:find('\\move%(') or sign:find('\\an[4-9]')) and true or false
+	if drawn then typeset = true end
+	-- After a jump it takes a moment to hear what is there. In a film with signs there may be one.
+	local was = glass.signs
+	glass.signs = drawn or jumped and typeset
+	-- A sign mostly comes and goes with the scene.
+	if glass.signs ~= was then behind.look(true) A.request() end
 end
-local function signs(_, s) sign = s weigh_signs(true) end
-function on_line()
-	local now = glass.crossing or false
-	glass.crossing = false
-	if now == under then return false end
-	under = now
-	return true
-end
+local function signs(_, s) sign = s weigh_signs() end
+local landed = mp.add_timeout(0.3, function() jumped = false weigh_signs() end)
+landed:kill()
+mp.register_event('seek', function() if apart then landed:kill() jumped = true weigh_signs() end end)
+mp.register_event('playback-restart', function() if jumped then landed:kill() landed:resume() end end)
+mp.register_event('start-file', function() typeset = false end)
 function keep_apart(on)
+	-- The colors behind the glass are only needed where something can lie on it.
+	local colors = on and (glass.subs > 0 or glass.hold)
+	if colors and not behind.on then behind.start() elseif not colors and behind.on and not glass.hold then behind.stop() end
 	if on == apart then return end
 	apart = on
 	if on then mp.observe_property('sub-text/ass', 'string', signs)
 	else
 		mp.unobserve_property(signs)
-		behind.stop()
-		sign, glass.lines = nil, false
-		motion.put(glass.signs, 0)
+		sign, jumped, glass.signs = nil, false, false
 	end
 	if on and p.blend and p.blend ~= 'no' then blended = p.blend set('blend-subtitles', 'no')
 	elseif not on and blended then set('blend-subtitles', blended) blended = nil end
@@ -603,7 +605,7 @@ mp.observe_property('mouse-pos', 'native', function(_, m)
 	if key == moved_to then return end
 	moved_to = key
 	-- A mouse can report far more often than there are pictures; once for each of ours is enough.
-	moved = true
+	moved, pointed = true, mp.get_time()
 	lively()
 	if busy > 0 then again = true elseif not ticker:is_enabled() then follow() end
 end)
