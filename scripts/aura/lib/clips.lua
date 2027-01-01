@@ -86,7 +86,7 @@ local function folder()
 end
 
 -- What makes the clip look and sound like what is playing now.
-local same = {'sub-font', 'sub-font-size', 'sub-scale', 'sub-color', 'sub-bold', 'sub-outline-color', 'sub-outline-size', 'sub-back-color', 'sub-border-style', 'sub-shadow-offset', 'sub-blur', 'sub-spacing', 'sub-delay',
+local same = {'sub-font', 'sub-font-size', 'sub-scale', 'sub-color', 'sub-bold', 'sub-outline-color', 'sub-outline-size', 'sub-back-color', 'sub-border-style', 'sub-shadow-offset', 'sub-blur', 'sub-spacing', 'sub-delay', 'sub-speed',
 	'sub-ass-override', 'sub-gray', 'sub-gauss', 'audio-delay', 'brightness', 'contrast', 'saturation', 'gamma', 'hue', 'video-rotate', 'video-aspect-override', 'deinterlace'}
 
 -- Signs that are already on screen at the start are only known to mpv when it has read on from before them. So it starts
@@ -178,7 +178,9 @@ function M.save()
 	local o = A.opt
 	local gif = o.clip_format == 'gif'
 	local function stamp(t) return (text.time(t):gsub(':', '.')) end
-	local name = (A.p.title or 'Clip'):gsub('%.%w%w%w%w?$', ''):gsub('[%c<>:"/\\|%?%*]', ' '):gsub('%s+', ' '):sub(1, 120):gsub('[\128-\191]*$', function(tail) return #tail < 3 and tail or '' end):gsub('[\192-\255]$', '')
+	local name = (A.p.title or 'Clip'):gsub('%.%w%w%w%w?$', ''):gsub('[%c<>:"/\\|%?%*]', ' '):gsub('%s+', ' ')
+	-- Never half of a letter at the end.
+	if #name > 120 then name = name:sub(1, 121):gsub('[%z\1-\127\192-\255][\128-\191]*$', '') end
 	local base = utils.join_path(folder(), format('%s %s-%s', name, stamp(M.a), stamp(M.b)))
 	local ending = gif and '.gif' or '.mp4'
 	local path, n = base .. ending, 1

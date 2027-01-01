@@ -28,10 +28,10 @@ function M.dialogue()
 	lines.read(function(list, why)
 		if not list then data.empty = why
 		else
-			local delay, now = mp.get_property_number('sub-delay', 0), mp.get_property_number('time-pos', 0)
+			local now = mp.get_property_number('time-pos', 0)
 			local loop
 			for i, l in ipairs(list) do
-				local from, to = math.max(0, l.from + delay), l.to + delay
+				local from, to = math.max(0, lines.when(l.from)), lines.when(l.to)
 				if from <= now + 0.1 then data.selected_index = i end
 				data.items[i] = {title = l.text, hint = text.time(from), value = i, actions = {{name = 'repeat', icon = 'loop_file', label = 'Repeat'}}, run = function(e)
 					if e.action == 'repeat' then
@@ -93,7 +93,7 @@ function M.clip()
 			{title = 'End here', icon = 'chevron_right', hint = text.time(clips.b), run = function() clips.set('b', at()) menu.refresh() end},
 		}
 		local from, to = mp.get_property_number('sub-start'), mp.get_property_number('sub-end')
-		if from and to then items[#items + 1] = {title = 'Only this line', icon = 'quote', run = function() local wait = mp.get_property_number('sub-delay', 0) clips.a = math.max(0, from + wait - 0.15) clips.set('b', to + wait + 0.15) menu.refresh() end} end
+		if from and to then items[#items + 1] = {title = 'Only this line', icon = 'quote', run = function() local when = require('lib/lines').when clips.a = math.max(0, when(from) - 0.15) clips.set('b', when(to) + 0.15) menu.refresh() end} end
 		items[#items + 1] = {title = 'Play it in a loop', icon = 'loop_ab', kind = 'toggle', get = function() return clips.playing == true end, set = function(v) clips.play(v) end, separator = true}
 		items[#items + 1] = option('choice', 'Save as', 'clip_format', {choices = {{'video', 'Video'}, {'gif', 'GIF'}}})
 		if A.opt.clip_format == 'gif' then

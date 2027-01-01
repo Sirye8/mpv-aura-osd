@@ -55,6 +55,9 @@ function M.read(done)
 	end)
 end
 
+-- When something in the subtitles is on screen: they can run faster or slower than the film.
+function M.when(t) return t * mp.get_property_number('sub-speed', 1) + mp.get_property_number('sub-delay', 0) end
+
 --[[ Stopping after each line, for learning a language ]]
 
 local waiting
@@ -64,7 +67,7 @@ local function arm(_, to)
 	stop:kill()
 	if not M.pausing or not to or to == waiting then return end
 	waiting = to
-	local left = (to + mp.get_property_number('sub-delay', 0) - mp.get_property_number('time-pos', 0)) / math.max(0.01, A.p.speed) - 0.06
+	local left = (M.when(to) - mp.get_property_number('time-pos', 0)) / math.max(0.01, A.p.speed) - 0.06
 	if left > 0 then stop.timeout = left stop:resume() end
 end
 function M.pause_after(on)
