@@ -37,6 +37,8 @@ end
 M.awake = awake
 
 local function before(p) return p.query:sub(1, p.caret) end
+-- What is seen of it. A password is only dots.
+local function seen(p, s) return p.data.secret and (s:gsub(CHAR, '•')) or s end
 local function last_char(s) return s:match(CHAR .. '$') or '' end
 local function size() return 14 * A.s end
 
@@ -48,7 +50,7 @@ local function cut(p, from, to)
 	if #f.gone > 6 then f.gone = {} end
 	local m = motion.new(1)
 	motion.go(m, 0, 'fade', 0.02)
-	f.gone[#f.gone + 1] = {s = s, x = text.width(p.query:sub(1, from), size()), m = m}
+	f.gone[#f.gone + 1] = {s = seen(p, s), x = text.width(seen(p, p.query:sub(1, from)), size()), m = m}
 	p.query = p.query:sub(1, from) .. p.query:sub(to + 1)
 	p.caret, f.fresh = from, {}
 	return true
@@ -107,7 +109,7 @@ local function click(p, x)
 	local f = state(p)
 	local want, w, at = (x - f.left) / f.k + f.shift.x, 0, 0
 	for c in p.query:gmatch(CHAR) do
-		local cw = text.width(c, size())
+		local cw = text.width(seen(p, c), size())
 		if w + cw / 2 > want then break end
 		w, at = w + cw, at + #c
 	end
@@ -136,16 +138,16 @@ function M.draw(p, x0, x1, cy, live, wheel, changed)
 	local left = x1 - max(2 * half, (x1 - x0) * open)
 	draw.box(left, cy - half, x1, cy + half, half, t.wash, t.track * 0.7 * shown)
 	local a = max(0, min(1, (open - 0.35) / 0.5))
-	draw.icon('search', left + 15 * s, cy, 15 * s, t.ink, (t.dim + (0.8 - t.dim) * (1 - a)) * shown)
+	draw.icon(p.data.field_icon or 'search', left + 15 * s, cy, 15 * s, t.ink, (t.dim + (0.8 - t.dim) * (1 - a)) * shown)
 	local words = left + 29 * s
 	local has = p.query ~= ''
 	if f.full.to ~= (has and 1 or 0) then motion.go(f.full, has and 1 or 0, 'near', 0.01) end
 	local room = x1 - 28 * s - words
 	local z = size()
-	local cx = text.width(before(p), z)
+	local cx = text.width(seen(p, before(p)), z)
 	if f.at.to ~= cx then motion.go(f.at, cx, 'rise', 0.05) end
 	-- What is typed moves along under the edge, so the caret is always in sight.
-	local all = text.width(p.query, z)
+	local all = text.width(seen(p, p.query), z)
 	local shift = f.shift.to
 	if cx - shift > room - 4 * s then shift = cx - room + 4 * s elseif cx - shift < 4 * s then shift = cx - 24 * s end
 	shift = max(0, min(shift, max(0, all - room + 4 * s)))
@@ -169,13 +171,13 @@ function M.draw(p, x0, x1, cy, live, wheel, changed)
 	local at = 0
 	for _, c in ipairs(f.fresh) do
 		if c.m.x < 0.995 or c.m.to ~= c.m.x then
-			if c.at > at then draw.text(x + text.width(p.query:sub(1, at), z), cy, 4, z, p.query:sub(at + 1, c.at), t.ink, a) end
+			if c.at > at then draw.text(x + text.width(seen(p, p.query:sub(1, at)), z), cy, 4, z, seen(p, p.query:sub(at + 1, c.at)), t.ink, a) end
 			local k = max(0, c.m.x)
-			draw.text(x + text.width(p.query:sub(1, c.at), z), cy + 5 * s * (1 - k), 4, z * (0.72 + 0.28 * k), p.query:sub(c.at + 1, c.at + c.len), t.ink, min(1, k) * a)
+			draw.text(x + text.width(seen(p, p.query:sub(1, c.at)), z), cy + 5 * s * (1 - k), 4, z * (0.72 + 0.28 * k), seen(p, p.query:sub(c.at + 1, c.at + c.len)), t.ink, min(1, k) * a)
 			at = c.at + c.len
 		end
 	end
-	if at < #p.query then draw.text(x + text.width(p.query:sub(1, at), z), cy, 4, z, p.query:sub(at + 1), t.ink, a) end
+	if at < #p.query then draw.text(x + text.width(seen(p, p.query:sub(1, at)), z), cy, 4, z, seen(p, p.query:sub(at + 1)), t.ink, a) end
 	-- It leans thin while it travels.
 	local way = min(1, math.abs(f.at.to - f.at.x) / (30 * s))
 	local high = (7.5 - 2 * way) * s

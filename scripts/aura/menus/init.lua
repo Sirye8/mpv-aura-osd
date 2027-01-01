@@ -650,15 +650,18 @@ function M.menu()
 	local own = A.opt.menu_from_input_conf and from_input_conf()
 	return {type = 'menu', title = own and 'Menu' or nil, search = own and #own > 8 or false, items = own or default_menu(), width = 230}
 end
--- A box for a few words. `done` gets what was typed.
-function M.ask_text(title, now, done)
-	local data = {title = title, search = 'always', placeholder = title, query = now or '', width = 380, search_only = true}
+-- A box for a few words. `done` gets what was typed. `more`: button, icon and help of the button, secret (only dots are
+-- seen), after (runs once the box is gone).
+function M.ask_text(title, now, done, more)
+	more = more or {}
+	local data = {title = title, search = 'always', placeholder = title, query = now or '', width = 380, search_only = true, secret = more.secret, field_icon = more.field_icon or 'edit', empty = more.help or ''}
 	data.on_search = function(q)
-		menu.page().all = q ~= '' and {{title = 'Save', icon = 'check', keep_open = true, run = function()
+		menu.page().all = q ~= '' and {{title = more.button or 'Save', icon = more.icon or 'check', help = more.help, keep_open = true, run = function()
 			local words = menu.page().query
 			if words == '' then return end
 			done(words)
 			menu.back()
+			if more.after then more.after() end
 		end}} or {}
 		menu.refresh()
 	end

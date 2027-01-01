@@ -102,7 +102,7 @@ local function measure(p)
 			if n > w then w = n end
 		end
 	end
-	if p.data.foot then w = max(w, min(430 * s, text.width(p.data.foot, 12 * s) - 8 * s)) end
+	if p.data.foot then w = max(w, min(430 * s, text.width(p.data.foot .. (p.data.foot_side or ''), 12 * s) - 8 * s)) end
 	if #p.all == 0 then w = max(w, text.width(p.data.empty or '', 13.5 * s)) end
 	local head = text.width(p.data.title or '', 15 * s, true) + 110 * s
 	p.w = min(A.w - 28 * s, max((p.data.width or 250) * s, min(560 * s, max(head, w + 44 * s + (p.icons and 30 * s or 0)))))
@@ -565,7 +565,8 @@ function bind()
 	key('ctrl+v', paste, true)
 	key('ctrl+c', function()
 		local item = p.sel and p.items[p.sel]
-		if p.picked then mp.set_property('clipboard/text', p.query)
+		if p.picked and p.data.secret then return
+		elseif p.picked then mp.set_property('clipboard/text', p.query)
 		elseif item and item.copy then mp.set_property('clipboard/text', item.copy) end
 	end, true)
 	key('del', function()
@@ -801,9 +802,15 @@ local function draw_page(p, x, y, w, h, live)
 	end
 	if p.foot then
 		local item = p.sel and p.items[p.sel]
-		local note = item and item.help or p.data.foot or ''
+		local help = item and item.help
+		local note = help or p.data.foot or ''
+		local side = not help and p.data.foot_side or ''
+		local aside = side ~= '' and text.width(side, 12 * s) + 16 * s or 0
+		local over = not help and p.data.foot_run and live and A.over and A.over.id == 'menu-foot'
 		draw.box(x + 16 * s, bottom + 2 * s, x + w - 16 * s, bottom + 3 * s, 0, t.wash, 0.1)
-		draw.text(x + 18 * s, bottom + 5 * s + p.below / 2, 4, 12 * s, text.fit(note, 12 * s, false, w - 36 * s), t.ink, t.faint)
+		draw.text(x + 18 * s, bottom + 5 * s + p.below / 2, 4, 12 * s, text.fit(note, 12 * s, false, w - 36 * s - aside), t.ink, over and 1 or t.faint)
+		if aside > 0 then draw.text(x + w - 18 * s, bottom + 5 * s + p.below / 2, 6, 12 * s, side, t.ink, t.faint) end
+		if live and not help and p.data.foot_run then A.zone({id = 'menu-foot', press = function() end, release = function(_, _, inside) if inside then p.data.foot_run() end end, wheel = M.wheel}, x + 8 * s, bottom + 4 * s, x + w - 8 * s - aside, bottom + p.below) end
 	end
 end
 

@@ -7,48 +7,75 @@ local store = require('lib/store')
 local config = require('lib/config')
 local menu = require('ui/menu')
 local M = {}
-local KEY = '' -- mpv-aura-osd's own key. People can use theirs with opensubtitles_key.
-local BASE = 'https://api.opensubtitles.com/api/v1'
+-- The key of mpv-aura-osd. The workflow for releases writes the file, so it is not in the repository.
+local found, KEY = pcall(require, 'lib/key')
+if not found or type(KEY) ~= 'string' then KEY = '' end
+local HOST, VIP = 'api.opensubtitles.com', 'vip-api.opensubtitles.com'
+local SITE = 'https://www.opensubtitles.com/en'
 
 local function key() return A.opt.opensubtitles_key ~= '' and A.opt.opensubtitles_key or KEY end
+
+-- Who is signed in. The site gives a pass for a day, and only that is kept, never the password.
+local function account()
+	local a = store.open('account').data
+	return a.pass and (a.ends or 0) > os.time() and a or nil
+end
+local function forget() local s = store.open('account') s:set('pass', nil) s:flush() end
+function M.who() local a = account() return a and a.name end
+local function base() local a = account() return 'https://' .. (a and a.host == VIP and VIP or HOST) .. '/api/v1' end
 
 local function escape(s) return (s:lower():gsub('[^%w%-%._~]', function(c) return string.format('%%%02X', c:byte()) end)) end
 
 -- Calls done(body, error).
-local function fetch(args, done)
+local function fetch(args, done, words)
 	local all = {'curl', '--silent', '--show-error', '--location', '--max-time', '20', '--proto', '=https', '--proto-redir', '=https', '--write-out', '\n%{http_code}'}
 	for _, a in ipairs(args) do all[#all + 1] = a end
-	return mp.command_native_async({name = 'subprocess', args = all, playback_only = false, capture_stdout = true, capture_stderr = true, capture_size = 16 * 1024 * 1024}, function(ok, r)
+	return mp.command_native_async({name = 'subprocess', args = all, playback_only = false, stdin_data = words, capture_stdout = true, capture_stderr = true, capture_size = 16 * 1024 * 1024}, function(ok, r)
 		if not ok or not r or r.killed_by_us then return done(nil, 'curl could not be started') end
 		if r.status ~= 0 then return done(nil, (r.stderr or ''):match('curl: %(%d+%) ([^\r\n]+)') or 'No connection') end
 		local body, code = r.stdout:match('^(.*)\n(%d+)%s*$')
 		done(body, tonumber(code) ~= 200 and 'The site answered ' .. tostring(code) or nil, tonumber(code))
 	end)
 end
-local asked = 0
-local function api(args, done)
-	-- mpv writes the words a program is started with into its log, and people share those. So the key goes in a file.
-	asked = asked + 1
-	local dir = store.allowed() and store.dir() or os.getenv('TEMP') or os.getenv('TMPDIR') or '/tmp'
-	local secret = utils.join_path(dir, string.format('ask-%d-%d.txt', utils.getpid(), asked))
-	local f = io.open(secret, 'wb')
-	if not f then return done(nil, 'Nothing could be written to ' .. dir) end
-	f:write('Api-Key: ', (key():gsub('[%c%s]', '')), '\n')
-	f:close()
-	local all = {'--header', '@' .. secret, '--header', 'User-Agent: mpv-aura-osd v' .. A.version, '--header', 'Accept: application/json'}
-	for _, a in ipairs(args) do all[#all + 1] = a end
-	return fetch(all, function(body, why, code)
-		os.remove(secret)
-		local json = body and utils.parse_json(body)
+local asked, lying = 0, {}
+local function gone(path) if path then os.remove(path) lying[path] = nil end end
+mp.register_event('shutdown', function() for path in pairs(lying) do os.remove(path) end end)
+
+-- Calls done(json, error, code). `body` is sent along, `alone` leaves out who is signed in.
+local function api(path, body, done, alone, method)
+	-- mpv writes the words a program is started with into its log, and people share those. So keys, passes and passwords
+	-- take another way: straight into curl, or through a file on Windows, where mpv can't do that.
+	local a = not alone and account()
+	local function line(what, v) return what .. ' = "' .. v:gsub('[\\"]', '\\%0') .. '"\n' end
+	local words = line('header', 'Api-Key: ' .. key():gsub('[%c%s]', ''))
+	if a then words = words .. line('header', 'Authorization: Bearer ' .. a.pass) end
+	if body then words = words .. line('header', 'Content-Type: application/json') .. line('data-binary', utils.format_json(body)) end
+	local secret
+	if files.windows then
+		asked = asked + 1
+		local dir = store.allowed() and store.dir() or os.getenv('TEMP')
+		secret = utils.join_path(dir, string.format('ask-%d-%d.txt', utils.getpid(), asked))
+		local f = io.open(secret, 'wb')
+		if not f then return done(nil, 'Nothing could be written to ' .. dir) end
+		lying[secret] = true
+		f:write(words)
+		f:close()
+	end
+	return fetch({'--config', secret or '-', '--request', method or body and 'POST' or 'GET', '--header', 'User-Agent: mpv-aura-osd v' .. A.version, '--header', 'Accept: application/json', (alone and 'https://' .. HOST .. '/api/v1' or base()) .. path}, function(text, why, code)
+		gone(secret)
+		local json = text and utils.parse_json(text)
 		if why then
-			if code == 401 or code == 403 then why = 'The key was not accepted'
+			if code == 401 and a then
+				forget()
+				why = 'You were signed out. Try again'
+			elseif code == 401 or code == 403 then why = 'The key was not accepted'
 			elseif code == 406 then why = 'No downloads left for today'
 			elseif code == 429 then why = 'Too many requests, try again in a moment' end
-			return done(nil, why, code == 401 or code == 403)
+			return done(nil, why, code)
 		end
 		if type(json) ~= 'table' then return done(nil, 'The answer made no sense') end
 		done(json)
-	end)
+	end, not secret and words or nil)
 end
 
 -- The sum OpenSubtitles knows files by: the size and the first and last 64 KiB as 64-bit numbers.
@@ -115,8 +142,8 @@ end
 local function say(...) require('menus/init').say(...) end
 
 function M.download(id, language, done)
-	api({'--request', 'POST', '--header', 'Content-Type: application/json', '--data', utils.format_json({file_id = id}), BASE .. '/download'}, function(json, why)
-		if not json or type(json.link) ~= 'string' or not json.link:find('^https://') then return done(nil, why or json and json.message or 'No link came back') end
+	api('/download', {file_id = id}, function(json, why, code)
+		if not json or type(json.link) ~= 'string' or not json.link:find('^https://') then return done(nil, why or json and json.message or 'No link came back', nil, code == 406) end
 		local to = save_to(json.file_name, language)
 		fetch({'--output', to, json.link}, function(_, bad)
 			if bad then os.remove(to) return done(nil, bad) end
@@ -125,56 +152,100 @@ function M.download(id, language, done)
 	end)
 end
 
--- The key and the languages, also on a page of the settings.
-function M.setup(title)
-	return {title = title or 'OpenSubtitles', width = 420, search = false, build = function()
-		local mine = A.opt.opensubtitles_key ~= ''
-		local items = {
-			{title = mine and 'Your key is saved' or 'This needs a free key from OpenSubtitles.com', heading = true},
-			{title = 'Get one in the browser', icon = 'open_new', run = function() files.browse('https://www.opensubtitles.com/en/consumers') end},
-			{title = mine and 'Paste another from the clipboard' or 'Paste it from the clipboard', icon = 'paste', keep_open = true, run = function()
-				local s = menu.clipboard():match('^%s*(.-)%s*$')
-				if not s:match('^%w+$') or #s < 20 then say('warning', 'That doesn\'t look like a key') return end
-				config.set('opensubtitles_key', s)
-				menu.close()
-				say('check', 'Key saved')
-			end},
-		}
-		if mine then
-			items[#items + 1] = {title = 'Remove the key', icon = 'remove', keep_open = true, run = function() config.set('opensubtitles_key', '') menu.refresh() say('check', 'Key removed') end}
+--[[ Signing in ]]
+
+-- How it went, on the page while that is open, as messages are out of sight behind a menu.
+local news
+local function tell(icon, s, more)
+	if not menu.on then return say(icon, s, more) end
+	news = s
+	menu.refresh()
+end
+local function sign_in(name, password)
+	tell('globe', 'Signing in...')
+	api('/login', {username = name, password = password}, function(json, why, code)
+		if not json or type(json.token) ~= 'string' or json.token:find('[%c%s]') then
+			return tell('warning', code == 401 and 'The name or the password is wrong' or why or 'Signing in did not work')
 		end
-		items[#items].separator = true
-		items[#items + 1] = {title = 'Languages to look for', icon = 'subtitles', hint = M.languages(), run = function()
-			require('menus/init').ask_text('Languages, like en,ar', A.opt.subtitle_languages ~= '' and A.opt.subtitle_languages or M.languages(), function(t) config.set('subtitle_languages', t) end)
-		end}
-		return items
+		local s, user = store.open('account'), type(json.user) == 'table' and json.user or {}
+		for k, v in pairs({name = name, pass = json.token, host = json.base_url == VIP and VIP or HOST, ends = os.time() + 23 * 3600, daily = tonumber(user.allowed_downloads) or 0}) do s:set(k, v) end
+		s:flush()
+		news = nil
+		require('ui/cards').hide('subs-more')
+		if menu.on then return menu.refresh() end
+		say('check', 'Signed in', s:get('daily') > 0 and s:get('daily') .. ' downloads a day' or nil)
+	end, true)
+end
+local function ask_name()
+	local ask, name = require('menus/init').ask_text, store.open('account'):get('name') or ''
+	ask('User name on OpenSubtitles.com', name, function(t) name = t end, {button = 'Next', field_icon = 'person', icon = 'chevron_right', after = function()
+		ask('Password', '', function(t) sign_in(name, t) end, {button = 'Sign in', secret = true, field_icon = 'person', help = 'Goes only to OpenSubtitles.com and is not kept'})
+	end})
+end
+
+local function credit(data)
+	data.foot, data.foot_run = 'Subtitles provided by OpenSubtitles.com', function() files.browse('https://www.opensubtitles.com') end
+	return data
+end
+
+-- Who is signed in and the languages. In the settings and below what was found.
+local function choices()
+	return {title = 'Languages to look for', icon = 'globe', hint = M.languages():upper():gsub(',', ', '), keep_open = true, run = function()
+		require('menus/init').ask_text('Languages, like en,ar', A.opt.subtitle_languages ~= '' and A.opt.subtitle_languages or M.languages(), function(t) config.set('subtitle_languages', t) end)
 	end}
+end
+function M.setup()
+	news = nil
+	return credit({title = 'OpenSubtitles', width = 420, search = false, build = function()
+		local a = account()
+		if a then return {
+			{title = 'Signed in as ' .. a.name .. (a.daily > 0 and ', ' .. a.daily .. ' downloads a day' or ''), heading = true},
+			{title = 'Sign out', icon = 'close', keep_open = true, separator = true, run = function()
+				api('/logout', nil, function() end, false, 'DELETE')
+				forget()
+				news = nil
+				menu.refresh()
+			end},
+			choices(),
+		} end
+		return {
+			{title = news or '5 downloads a day, more with a free account', heading = true},
+			{title = 'Sign in', icon = 'person', keep_open = true, help = 'Lasts a day. After that you have the 5 again until you sign in', run = ask_name},
+			{title = 'Make an account in the browser', icon = 'open_new', separator = true, run = function() files.browse(SITE .. '/users/sign_up') end},
+			choices(),
+		}
+	end})
 end
 
 function M.menu()
-	if key() == '' then return M.setup('Find subtitles') end
-	local data = {title = 'Find subtitles', type = 'download-subtitles', search = 'always', placeholder = 'Title', width = 560, on_enter = true, foot = 'Languages: ' .. M.languages(), stays = true}
+	if key() == '' then
+		return {title = 'Find subtitles', width = 420, search = false, items = {
+			{title = 'This copy came without a key for OpenSubtitles.com', heading = true},
+			{title = 'Get a release, they have one', icon = 'open_new', run = function() files.browse('https://github.com/Sirye8/mpv-aura-osd/releases/latest') end},
+		}}
+	end
+	local data = {title = 'Find subtitles', type = 'download-subtitles', search = 'always', placeholder = 'Title', width = 560, on_enter = true, foot_side = M.languages():upper():gsub(',', ', '), stays = true}
+	credit(data)
 	local path = files.current()
 	local hash = path and not files.is_url(path) and M.hash(path) or nil
-	local shown, turn = {}, 0
+	local shown, turn, found = {}, 0, 0
 	local function get(query, number)
 		turn = turn + 1
 		local mine = turn
-		if number == 1 then shown = {} else shown[#shown] = nil end
+		if number == 1 then shown, found = {}, 0 else for i = #shown, found + 1, -1 do shown[i] = nil end end
 		local wait = {title = 'Searching', icon = 'search', selectable = false}
 		shown[#shown + 1] = wait
 		menu.fill(data, shown, number > 1)
-		local url = BASE .. '/subtitles?languages=' .. escape(M.languages()):gsub('%%2C', ','):lower()
+		local url = '/subtitles?languages=' .. escape(M.languages()):gsub('%%2C', ','):lower()
 		if hash then url = url .. '&moviehash=' .. hash end
 		if number > 1 then url = url .. '&page=' .. number end
 		if query ~= '' then url = url .. '&query=' .. escape(query) end
-		api({url}, function(json, why, refused)
+		api(url, nil, function(json, why)
 			if mine ~= turn then return end
 			shown[#shown] = nil
 			if not json then
 				shown[#shown + 1] = {title = why, icon = 'warning', selectable = false}
-				if refused then shown[#shown + 1] = {title = 'Use another key', icon = 'paste', open = function() return M.setup() end} end
-				shown[#shown + 1] = {title = 'Try again', icon = 'reset', keep_open = true, run = function() shown[#shown] = nil get(query, number) end}
+				shown[#shown + 1] = {title = 'Try again', icon = 'reset', keep_open = true, run = function() get(query, number) end}
 				return menu.fill(data, shown, number > 1)
 			end
 			for _, e in ipairs(json.data or {}) do
@@ -189,7 +260,10 @@ function M.menu()
 					if a.download_count then h[#h + 1] = a.download_count .. ' ↓' end
 					shown[#shown + 1] = {title = a.release and a.release ~= '' and a.release or file.file_name or 'Subtitles', hint = table.concat(h, ' · '), icon = 'subtitles', value = file.file_id, run = function()
 						say('download', 'Getting subtitles')
-						M.download(file.file_id, a.language, function(to, bad, left)
+						M.download(file.file_id, a.language, function(to, bad, left, used_up)
+							if used_up and not account() then
+								return require('ui/cards').show({key = 'subs-more', icon = 'subtitles', text = 'No downloads left for today', time = 20, buttons = {{'Sign in for more', function() menu.open(M.setup()) end, true}}})
+							end
 							if not to then say('warning', bad) return end
 							A.run('sub-add', to)
 							say('check', 'Subtitles added', left and left .. ' left today' or nil)
@@ -197,9 +271,13 @@ function M.menu()
 					end}
 				end
 			end
+			found = #shown
+			if found == 0 then shown[1] = {title = 'Nothing found', icon = 'search', selectable = false} end
 			if (json.total_pages or 1) > number then
 				shown[#shown + 1] = {title = 'More', icon = 'chevron_down', keep_open = true, run = function() get(query, number + 1) end}
 			end
+			shown[#shown].separator = true
+			shown[#shown + 1] = {title = 'Account and languages', icon = 'person', hint = M.who() or '5 a day', open = M.setup}
 			menu.fill(data, shown, number > 1)
 		end)
 	end

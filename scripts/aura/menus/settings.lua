@@ -267,6 +267,11 @@ page('Start and history', 'home', function()
 	}
 end)
 -- What is remembered, each with its own way out.
+local function subtitle_account()
+	local subs = require('menus/subs')
+	return {title = 'Account for subtitles', icon = 'person', hint = subs.who() or 'None', open = subs.setup}
+end
+
 local function kept_data()
 	local function count(name) local n = 0 for _ in pairs(store.open(name).data) do n = n + 1 end return n end
 	local function row(title, icon, n, what, clear)
@@ -293,7 +298,7 @@ local function kept_data()
 				empty('player')()
 			end),
 		}
-		items[#items + 1] = {title = 'Key for OpenSubtitles', icon = 'subtitles', hint = A.opt.opensubtitles_key ~= '' and 'Saved' or 'None', open = function() return require('menus/subs').setup() end}
+		items[#items + 1] = subtitle_account()
 		items[#items].separator = true
 		items[#items + 1] = {title = 'Show the folder', icon = 'folder', run = function() files.show(store.dir()) end}
 		return items
@@ -447,7 +452,7 @@ function M.menu()
 		{title = 'Keep mine', icon = 'close', run = function() end},
 	}}
 	return {title = 'Settings', type = 'settings', width = 330, search = true, placeholder = 'Search all settings', bar = true, items = items, deep = function()
-		local all = {}
+		local all = {subtitle_account()}
 		for _, p in ipairs(pages) do
 			all[#all + 1] = {title = p.title, icon = p.icon, open = open_page(p)}
 			for _, list in ipairs({p.rows(), p.more and p.more() or {}}) do
