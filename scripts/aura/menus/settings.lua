@@ -292,6 +292,7 @@ local function kept_data()
 				empty('player')()
 			end),
 		}
+		items[#items + 1] = {title = 'Key for OpenSubtitles', icon = 'subtitles', hint = A.opt.opensubtitles_key ~= '' and 'Saved' or 'None', open = function() return require('menus/subs').setup() end}
 		items[#items].separator = true
 		items[#items + 1] = {title = 'Show the folder', icon = 'folder', run = function() files.show(store.dir()) end}
 		return items

@@ -3,6 +3,8 @@ local mp = require('mp')
 local utils = require('mp.utils')
 local A = require('lib/app')
 local files = require('lib/files')
+local store = require('lib/store')
+local config = require('lib/config')
 local menu = require('ui/menu')
 local M = {}
 local KEY = '' -- mpv-aura-osd's own key. People can use theirs with opensubtitles_key.
@@ -23,16 +25,26 @@ local function fetch(args, done)
 		done(body, tonumber(code) ~= 200 and 'The site answered ' .. tostring(code) or nil, tonumber(code))
 	end)
 end
+local asked = 0
 local function api(args, done)
-	local all = {'--header', 'Api-Key: ' .. key(), '--header', 'User-Agent: mpv-aura-osd v' .. A.version, '--header', 'Accept: application/json'}
+	-- mpv writes the words a program is started with into its log, and people share those. So the key goes in a file.
+	asked = asked + 1
+	local dir = store.allowed() and store.dir() or os.getenv('TEMP') or os.getenv('TMPDIR') or '/tmp'
+	local secret = utils.join_path(dir, string.format('ask-%d-%d.txt', utils.getpid(), asked))
+	local f = io.open(secret, 'wb')
+	if not f then return done(nil, 'Nothing could be written to ' .. dir) end
+	f:write('Api-Key: ', (key():gsub('[%c%s]', '')), '\n')
+	f:close()
+	local all = {'--header', '@' .. secret, '--header', 'User-Agent: mpv-aura-osd v' .. A.version, '--header', 'Accept: application/json'}
 	for _, a in ipairs(args) do all[#all + 1] = a end
 	return fetch(all, function(body, why, code)
+		os.remove(secret)
 		local json = body and utils.parse_json(body)
 		if why then
 			if code == 401 or code == 403 then why = 'The key was not accepted'
 			elseif code == 406 then why = 'No downloads left for today'
 			elseif code == 429 then why = 'Too many requests, try again in a moment' end
-			return done(nil, why)
+			return done(nil, why, code == 401 or code == 403)
 		end
 		if type(json) ~= 'table' then return done(nil, 'The answer made no sense') end
 		done(json)
@@ -113,20 +125,34 @@ function M.download(id, language, done)
 	end)
 end
 
-function M.menu()
-	if key() == '' then
-		return {title = 'Find subtitles', width = 420, items = {
-			{title = 'This needs a free key from OpenSubtitles.com', heading = true},
+-- The key and the languages, also on a page of the settings.
+function M.setup(title)
+	return {title = title or 'OpenSubtitles', width = 420, search = false, build = function()
+		local mine = A.opt.opensubtitles_key ~= ''
+		local items = {
+			{title = mine and 'Your key is saved' or 'This needs a free key from OpenSubtitles.com', heading = true},
 			{title = 'Get one in the browser', icon = 'open_new', run = function() files.browse('https://www.opensubtitles.com/en/consumers') end},
-			{title = 'Paste it from the clipboard', icon = 'paste', keep_open = true, run = function()
-				local s = menu.clipboard()
+			{title = mine and 'Paste another from the clipboard' or 'Paste it from the clipboard', icon = 'paste', keep_open = true, run = function()
+				local s = menu.clipboard():match('^%s*(.-)%s*$')
 				if not s:match('^%w+$') or #s < 20 then say('warning', 'That doesn\'t look like a key') return end
-				require('lib/config').set('opensubtitles_key', s)
+				config.set('opensubtitles_key', s)
 				menu.close()
 				say('check', 'Key saved')
 			end},
-		}}
-	end
+		}
+		if mine then
+			items[#items + 1] = {title = 'Remove the key', icon = 'remove', keep_open = true, run = function() config.set('opensubtitles_key', '') menu.refresh() say('check', 'Key removed') end}
+		end
+		items[#items].separator = true
+		items[#items + 1] = {title = 'Languages to look for', icon = 'subtitles', hint = M.languages(), run = function()
+			require('menus/init').ask_text('Languages, like en,ar', A.opt.subtitle_languages ~= '' and A.opt.subtitle_languages or M.languages(), function(t) config.set('subtitle_languages', t) end)
+		end}
+		return items
+	end}
+end
+
+function M.menu()
+	if key() == '' then return M.setup('Find subtitles') end
 	local data = {title = 'Find subtitles', type = 'download-subtitles', search = 'always', placeholder = 'Title', width = 560, on_enter = true, foot = 'Languages: ' .. M.languages(), stays = true}
 	local path = files.current()
 	local hash = path and not files.is_url(path) and M.hash(path) or nil
@@ -142,11 +168,12 @@ function M.menu()
 		if hash then url = url .. '&moviehash=' .. hash end
 		if number > 1 then url = url .. '&page=' .. number end
 		if query ~= '' then url = url .. '&query=' .. escape(query) end
-		api({url}, function(json, why)
+		api({url}, function(json, why, refused)
 			if mine ~= turn then return end
 			shown[#shown] = nil
 			if not json then
 				shown[#shown + 1] = {title = why, icon = 'warning', selectable = false}
+				if refused then shown[#shown + 1] = {title = 'Use another key', icon = 'paste', open = function() return M.setup() end} end
 				shown[#shown + 1] = {title = 'Try again', icon = 'reset', keep_open = true, run = function() shown[#shown] = nil get(query, number) end}
 				return menu.fill(data, shown, number > 1)
 			end

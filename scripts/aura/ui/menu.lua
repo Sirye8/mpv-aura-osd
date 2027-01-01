@@ -186,7 +186,7 @@ local function drop(p) if p and p.seen then mp.unobserve_property(p.seen) p.seen
 
 local function new_page(data)
 	local items = data.items or (data.build and data.build()) or {}
-	local p = {data = data, all = items, items = items, query = data.query or '', typing = data.search == 'always' or (data.query or '') ~= '',
+	local p = {data = data, all = items, items = items, query = data.query or '', asked = data.on_enter and data.query, typing = data.search == 'always' or (data.query or '') ~= '',
 		scroll = motion.new(0), mark = motion.new(0), lit = motion.new(0), knobs = {}}
 	filter(p)
 	watch(p)
