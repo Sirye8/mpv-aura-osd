@@ -73,11 +73,11 @@ local make = {
 	['ab-loop'] = function()
 		return {icon = 'loop_ab', tip = not A.p.loop_a and 'Repeat a part: start here' or not A.p.loop_b and 'Repeat a part: end here' or 'Stop repeating', active = A.p.loop_a ~= nil, keep = 2, action = function() A.act('ab-loop') end}
 	end,
-	['previous-frame'] = function() return A.p.pause and A.p.has_video and {icon = 'frame_previous', tip = 'One frame back', keep = 3, action = function() A.run('frame-back-step') end} or nil end,
-	['next-frame'] = function() return A.p.pause and A.p.has_video and {icon = 'frame_next', tip = 'One frame forward', keep = 3, action = function() A.run('frame-step') end} or nil end,
+	['previous-frame'] = function() return A.p.pause and A.p.film and {icon = 'frame_previous', tip = 'One frame back', keep = 3, action = function() A.run('frame-back-step') end} or nil end,
+	['next-frame'] = function() return A.p.pause and A.p.film and {icon = 'frame_next', tip = 'One frame forward', keep = 3, action = function() A.run('frame-step') end} or nil end,
 	['bookmark'] = function() return {icon = 'chapters', tip = 'Add a bookmark', keep = 3, action = function() A.act('bookmark') end} end,
 	['dialogue'] = function() return tracks('sub') > 0 and {icon = 'chat', tip = 'Dialogue', keep = 3, action = open('dialogue')} or nil end,
-	['crop'] = function() return A.p.has_video and {icon = 'crop', tip = 'Cut off black bars', keep = 2, action = function() A.act('crop') end} or nil end,
+	['crop'] = function() return A.p.film and {icon = 'crop', tip = 'Cut off black bars', keep = 2, action = function() A.act('crop') end} or nil end,
 	['sleep'] = function()
 		local left = require('lib/watch').sleep_left()
 		return {icon = 'moon', tip = left and 'Sleep timer: ' .. left or 'Sleep timer', active = left ~= nil, keep = 2, action = open('sleep')}

@@ -74,6 +74,7 @@ function M.pane(x, y, w, h, r, o, over)
 	local x1, y1 = x0 + w * k, y0 + h * k
 	r = min(r * k * M.round, w * k / 2, h * k / 2)
 	if x1 - x0 < 1 or y1 - y0 < 1 or o <= 0.002 then return end
+	if o > 0.25 then draw.covers(x0, y0, x1, y1, r) end
 	shown = shown + 1
 	local low = y1 - video[2]
 	local tall = video[4] - video[2]

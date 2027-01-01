@@ -30,6 +30,7 @@ On the start screen the arrows move, Enter picks, Delete removes a film from the
 | `bookmarks` | The bookmarks of this file |
 | `dialogue` | All lines of the subtitles, to search and jump to |
 | `speed`, `sleep` | Speed, and the sleep timer |
+| `music` | Cover, lyrics and visualizer for songs |
 | `clip` | Cuts out a part as a video or GIF |
 | `stream`, `stream-quality` | Tools for videos from the web |
 | `profiles` | Profiles that come in pairs, see below |
@@ -59,6 +60,9 @@ Press the same key again to close a menu.
 | `skip` | Skips the opening, ending, recap or sponsor that is playing |
 | `bookmark` | Keeps this moment |
 | `private` | Does not remember this file, and looks nothing up about it |
+| `music-view`, `lyrics` | Turns the music view or the lyrics on and off |
+| `visualizer` | The next visualizer |
+| `lyrics-earlier`, `lyrics-later` | Moves the lyrics of this song by 0.1 seconds |
 | `crop` | Cuts off black bars, or shows them again |
 | `ab-loop` | Repeats a part: press at its start and at its end, and again to stop |
 | `pause-after-line` | Pauses after each subtitle |

@@ -30,6 +30,9 @@ local A = {
 		-- What mpv keeps, and the mouse on the film
 		keep_subtitles = true, keep_sound = true, keep_picture = false,
 		hold_speed = 0, double_click_seek = 0, drag_to_seek = false, drag_up_down = false, drag_subtitles = false, wheel_zoom = false, zoom_snap = true,
+		-- The music view
+		music_view = true, music_cover = 'rounded', music_title = true, music_dim = 0.55, lyrics = true, lyrics_size = 1, lyrics_offset = 0,
+		visualizer = 'bars', visualizer_strength = 1, visualizer_smoothness = 0.35, visualizer_size = 1, visualizer_color = 'cover', visualizer_rate = 'calm', visualizer_streams = true,
 		-- New versions
 		update_check = 'ask', update_install = false,
 		-- Streaming and subtitles

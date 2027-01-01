@@ -7,8 +7,21 @@ local out, n = {}, 0
 local tx, ty, k, opacity, clip = 0, 0, 1, 1, ''
 local format, floor, min, max = string.format, math.floor, math.min, math.max
 
-function M.start() n, tx, ty, k, opacity, clip = 0, 0, 0, 1, 1, '' end
+-- What lies under all glass is not drawn where glass comes to be: words would shine through it. The places are only known
+-- at the end, and are put in then.
+local UNDER, under, marked, covers = '@U', false, {}, {}
+function M.start() n, tx, ty, k, opacity, clip, under, marked, covers = 0, 0, 0, 1, 1, '', false, {}, {} end
+function M.under(on) under = on clip = on and '\\iclip(4,' .. UNDER .. ')' or '' end
+function M.covers(x0, y0, x1, y1, r) covers[#covers + 1] = M.path(x0, y0, x1, y1, r) end
+-- Not where the cover of the song is, nor under glass.
+function M.around(path) return '\\iclip(4,' .. path .. ' ' .. UNDER .. ')' end
 function M.finish()
+	if #marked > 0 then
+		local all = table.concat(covers, ' ')
+		for _, i in ipairs(marked) do
+			out[i] = #covers == 0 and out[i]:gsub('\\iclip%(4,@U%)', ''):gsub(UNDER, '') or out[i]:gsub(UNDER, all)
+		end
+	end
 	for i = #out, n + 1, -1 do out[i] = nil end
 	return table.concat(out, '\n')
 end
@@ -22,7 +35,11 @@ function M.at(x, y) return x * k + tx, y * k + ty end
 function M.scale() return k end
 
 local function hex(a) return format('%02X', floor((1 - max(0, min(1, a * opacity))) * 255 + 0.5)) end
-local function add(s) n = n + 1 out[n] = s end
+local function add(s)
+	n = n + 1
+	out[n] = s
+	if under then marked[#marked + 1] = n end
+end
 
 -- Drawings are in eighths of a pixel.
 local function round_path(x0, y0, x1, y1, r)
@@ -105,8 +122,35 @@ function M.hills(x0, x1, y, points, color, alpha)
 	add(format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\blur0%s\\1c&H%s&\\1a&H%s&\\p4}%s', clip, color, hex(alpha), table.concat(parts, ' ')))
 end
 
+-- A closed soft shape through points.
+function M.round_through(points, color, alpha, extra)
+	local n, parts = #points, {}
+	local function p(i) local q = points[(i - 1) % n + 1] return (q[1] * k + tx) * 8, (q[2] * k + ty) * 8 end
+	local x, y = p(1)
+	parts[1] = format('m %d %d b', floor(x), floor(y))
+	for i = 1, n do
+		local ax, ay = p(i - 1)
+		local bx, by = p(i)
+		local cx, cy = p(i + 1)
+		local dx, dy = p(i + 2)
+		parts[#parts + 1] = format('%d %d %d %d %d %d', floor(bx + (cx - ax) / 6), floor(by + (cy - ay) / 6), floor(cx - (dx - bx) / 6), floor(cy - (dy - by) / 6), floor(cx), floor(cy))
+	end
+	add(format('{\\r\\an7\\pos(0,0)\\bord0\\shad0\\blur0%s\\1c&H%s&\\1a&H%s&\\p4}%s', extra or '', color, hex(alpha), table.concat(parts, ' ')))
+end
+-- One line of bold words, each {words, alpha}.
+function M.parts(x, y, size, list, color)
+	local parts = {}
+	for i, p in ipairs(list) do parts[i] = format('{\\1a&H%s&}%s', hex(p[2]), text.escape(p[1])) end
+	add(format('{\\r\\an4\\pos(%.2f,%.2f)\\bord0\\shad0\\blur0\\q2\\fn%s\\fs%.2f\\b1%s\\1c&H%s&}%s', x * k + tx, y * k + ty, M.font, size * k, clip, color, table.concat(parts)))
+end
+
 -- In pixels of the window, whatever the transform is.
-function M.raw(x0, y0, x1, y1, r, color, alpha, extra) shape(x0, y0, x1, y1, r, color, alpha, extra) end
+function M.raw(x0, y0, x1, y1, r, color, alpha, extra)
+	local was = clip
+	if extra and extra:find('clip', 1, true) then clip = '' end
+	shape(x0, y0, x1, y1, r, color, alpha, extra)
+	clip = was
+end
 
 function M.clip(x0, y0, x1, y1, r)
 	if not x0 then clip = '' return end

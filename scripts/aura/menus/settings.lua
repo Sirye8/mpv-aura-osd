@@ -203,6 +203,28 @@ end)
 
 --[[ Watching ]]
 
+page('Music', 'music', function()
+	return {
+		toggle('Music view', 'music_view', 'For songs: the cover, the lyrics and something that moves'),
+		choice('Cover', 'music_cover', nil, {{'rounded', 'Rounded'}, {'round', 'Round'}, {'off', 'Off'}}),
+		toggle('Title and artist', 'music_title'),
+		toggle('Lyrics', 'lyrics', 'From a file beside the song, from the song, or from the web'),
+		slider('Size of the lyrics', 'lyrics_size', nil, 0.6, 2, 0.05, percent),
+		choice('Visualizer', 'visualizer', nil, require('menus/music').shows),
+		slider('Strength', 'visualizer_strength', nil, 0.3, 2, 0.05, percent),
+		slider('Smoothness', 'visualizer_smoothness', nil, 0, 1, 0.05, percent),
+		slider('Size', 'visualizer_size', nil, 0.3, 2, 0.05, percent),
+	}
+end, function()
+	return {
+		slider('Darkness behind it', 'music_dim', nil, 0.1, 0.9, 0.05, percent),
+		choice('Visualizer colors', 'visualizer_color', nil, {{'cover', 'From the cover'}, {'accent', 'Accent'}}),
+		choice('Pictures a second', 'visualizer_rate', 'More is smoother and costs more', {{'low', '30'}, {'calm', '60'}, {'screen', 'As the screen'}}),
+		toggle('Visualizer for streams', 'visualizer_streams', 'Puts a filter that only measures behind your sound filters'),
+		slider('All lyrics later', 'lyrics_offset', 'For headphones that are late, for example', -2, 2, 0.05, seconds),
+	}
+end)
+
 local function how(title, k, help) return choice(title, k, help, {{'button', 'Button'}, {'auto', 'By itself'}, {'off', 'Off'}}) end
 local function ask(title, k, help) return choice(title, k, help, {{'ask', 'Ask me'}, {'yes', 'Yes'}, {'no', 'No'}}) end
 page('Watching', 'next', function()

@@ -21,6 +21,7 @@ local messages = require('lib/messages')
 local skips = require('lib/skips')
 local start = require('ui/start')
 local around = require('ui/around')
+local music = require('ui/music')
 require('lib/watch')
 require('lib/update')
 local keep = require('lib/keep')
@@ -182,6 +183,7 @@ function frame()
 			draw.box(0, A.h - size, A.w * A.position() / p.duration, A.h, 0, A.theme.accent, 1)
 		end
 	end
+	music.draw()
 	start.draw()
 	around.line()
 	menu.under()
@@ -391,6 +393,7 @@ local function measure()
 	glass.setup(p.vo, d, p.loaded and p.target or nil, (p.rotate or 0) % 180 ~= 0, p.out)
 	link.look()
 	around.apply()
+	music.resized()
 	set_clock()
 	A.request()
 end
@@ -632,14 +635,26 @@ local function instead_of_osd() if opt.event_pill then mp.osd_message('', 0) end
 local function watch(name, kind, fn)
 	mp.observe_property(name, kind, function(_, v) fn(v) A.request() end)
 end
-watch('osd-dimensions', 'native', function(v) p.dims = v or {} measure() end)
+-- mpv also tells when nothing of it is new, many times a second while something moves.
+mp.observe_property('osd-dimensions', 'native', function(_, v)
+	v = v or {}
+	local same = true
+	for _, k in ipairs({'w', 'h', 'ml', 'mr', 'mt', 'mb', 'par'}) do if v[k] ~= p.dims[k] then same = false end end
+	p.dims = v
+	if not same then measure() A.request() end
+end)
 watch('display-hidpi-scale', 'number', function(v) p.hidpi = v measure() end)
 watch('fullscreen', 'bool', function(v) p.fullscreen = v measure() end)
 watch('window-maximized', 'bool', function(v) p.maximized = v end)
 watch('border', 'bool', function(v) p.border = v end)
 watch('title-bar', 'bool', function(v) p.title_bar = v end)
 watch('current-vo', 'string', function(v) p.vo = v measure() end)
-watch('video-target-params', 'native', function(v) p.target = v measure() end)
+mp.observe_property('video-target-params', 'native', function(_, v)
+	-- How bright it is comes anew with every picture. Only what kind it is matters here.
+	local same = (p.target and p.target.gamma) == (v and v.gamma)
+	p.target = v
+	if not same then measure() A.request() end
+end)
 watch('video-out-params', 'native', function(v) p.out = v measure() end)
 watch('video-params/gamma', 'string', function(v) p.source_gamma = v end)
 watch('video-params/rotate', 'number', function(v) p.rotate = v measure() end)
@@ -773,10 +788,11 @@ end
 watch('track-list', 'native', function(v)
 	p.tracks = v or {}
 	local on = {}
-	p.has_audio, p.has_video, p.image = false, false, false
+	-- `film` is a picture that moves, not the cover of a song.
+	p.has_audio, p.has_video, p.image, p.film = false, false, false, false
 	for _, t in ipairs(p.tracks) do
 		if t.type == 'audio' then p.has_audio = true end
-		if t.type == 'video' then p.has_video = true end
+		if t.type == 'video' and t.title ~= 'mpv-aura-osd' then p.has_video = true p.film = p.film or not t.albumart and not t.image end
 		if t.selected and (t['main-selection'] or 0) == 0 then on[t.type] = t end
 	end
 	sub_track = on.sub
@@ -809,6 +825,7 @@ end
 mp.register_event('start-file', function() quiet = math.huge langs = {} end)
 mp.register_event('file-loaded', function()
 	p.loaded = true
+	music.loaded()
 	measure()
 	quiet = mp.get_time() + 0.8
 	local tries = 0
@@ -880,6 +897,7 @@ function A.apply()
 	raised = nil
 	start.look()
 	around.apply()
+	music.look()
 	mouse.apply()
 	if opt.return_to_start then mp.set_property('idle', 'yes') end
 	measure()

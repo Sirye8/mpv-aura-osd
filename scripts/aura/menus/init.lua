@@ -333,11 +333,14 @@ M['open-folder'] = function(at)
 end
 browse_lists = function() return browse(start_folder(), {'playlist'}, function(path) A.run('loadlist', path) end, 'Playlists') end
 function M.load(kind)
-	return browse(start_folder(), kind == 'sub' and {'sub'} or kind == 'audio' and {'audio', 'video'} or {'video', 'image'}, function(path) A.run(kind .. '-add', path) end, 'Open')
+	return browse(start_folder(), (kind == 'sub' or kind == 'lyrics') and {'sub'} or kind == 'audio' and {'audio', 'video'} or {'video', 'image'}, function(path)
+		if kind == 'lyrics' then require('lib/lyrics').open(path) else A.run(kind .. '-add', path) end
+	end, 'Open')
 end
 M['load-subtitles'] = function() return M.load('sub') end
 M['load-audio'] = function() return M.load('audio') end
 M['load-video'] = function() return M.load('video') end
+function M.music() return require('menus/music').menu() end
 M['open-link'] = function()
 	local s = menu.clipboard()
 	local data = {title = 'Open a link', type = 'open-link', search = 'always', placeholder = 'Paste or type a link', width = 460, query = files.is_url(s) and s or '', empty = 'Ctrl+V pastes'}
@@ -518,6 +521,11 @@ act['pause-after-line'] = function()
 	lines.pause_after(not lines.pausing)
 	say('pause', 'Pause after each line', lines.pausing and 'On' or 'Off')
 end
+act['music-view'] = function() require('menus/music').view() end
+function act.lyrics() require('menus/music').lyrics() end
+function act.visualizer() require('menus/music').visualizer() end
+act['lyrics-earlier'] = function() require('menus/music').shift(-0.1) end
+act['lyrics-later'] = function() require('menus/music').shift(0.1) end
 function act.screenshot()
 	A.screenshot('subtitles', function(ok, r)
 		-- With `mpv_messages` the log tells about it, as for every other key.
@@ -584,7 +592,7 @@ local function do_row(title, icon, name) return {title = title, icon = icon, hin
 local function tools()
 	local items = {
 		do_row('Screenshot', 'camera', 'screenshot'),
-		A.p.has_video and A.p.duration and {title = 'Cut out a clip', icon = 'cut', open = function() return M.clip() end} or page_row('Sound', 'audio', 'sound'),
+		A.p.film and A.p.duration and {title = 'Cut out a clip', icon = 'cut', open = function() return M.clip() end} or page_row('Sound', 'audio', 'sound'),
 		page_row('Output device', 'device', 'audio-device'),
 		{title = 'Statistics', icon = 'chart', run = function() A.command('stats/display-stats-toggle') end},
 		do_row('Copy path or link', 'copy', 'copy-to-clipboard'),
@@ -615,6 +623,7 @@ local function default_menu()
 		if n > 0 then add(page_row('Picture', 'image', 'picture')) end
 		if url then add({title = 'Stream', icon = 'globe', open = function() return require('menus/stream').menu() end}) end
 	end
+	if loaded and A.p.has_audio and not A.p.film then add(page_row('Music', 'music', 'music')) end
 	if loaded and not A.p.image then add({title = 'While watching', icon = 'timer', open = function() return require('menus/watch').watching() end}) end
 	if #M.has_profiles() > 0 then add(page_row('Profiles', 'profiles', 'profiles')) end
 	if #items > 0 then items[#items].separator = true end
