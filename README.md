@@ -19,11 +19,11 @@
 </p>
 
 <p align="center">
-  <img src="screenshots/controls.png" alt="Aura's controls over a video: a full-width timeline with colored chapters and a thumbnail above it, and three glass panels with buttons below" width="860">
+  <img src="screenshots/controls.png" alt="Aura's controls over a film: a full-width timeline and three glass panels with buttons below it" width="860">
 </p>
 
 > [!NOTE]
-> Aura is not finished and has no release yet. The controls work. The menus don't exist yet, so those buttons open mpv's own lists for now. I have only tested it on Windows.
+> Aura has no release yet, so expect rough edges. I have only tested it on Windows.
 
 ## Why
 
@@ -35,7 +35,11 @@ I like how much uosc can do and how [Smooth](https://github.com/fursonek/smooth)
 - **Springs everywhere.** Panels rise a hair under the pointer and give way when you press them. You can make this stronger, slow it down, take the bounce out or turn it off.
 - **Two timelines.** By default the timeline has a panel of its own. It can also sit in the middle pill, which widens when you point at it. With [thumbfast](https://github.com/po5/thumbfast) installed you get thumbnails on hover and while dragging.
 - **A pill for events.** Volume, seeking, pausing, speed and track changes show up in a small pill that leaves again by itself.
-- **Your layout.** Pick which buttons go left, middle and right, the accent color, dark or light, and the size.
+- **Menus that grow out of what you clicked.** Tracks, chapters, playlist, profiles, picture, files and links, all in one panel. Start typing to search.
+- **Settings in the player.** Colors, glass, size, motion and which buttons go where. You see each change right away, and it is saved to `aura.conf`.
+- **Made for streams too.** Switch the quality of a video, reload it, or catch up with a live stream.
+- **Subtitles from OpenSubtitles.com.** Search by file or by name without leaving the player. For now you need your own free key.
+- **Works with scripts made for uosc.** Their menus and buttons open in Aura, and so do your `uosc/...` keys.
 - **Light when idle.** Hidden, it stays under 2% of one CPU core on my laptop, and the shader doesn't run at all.
 
 ## Install
@@ -55,23 +59,34 @@ You need mpv 0.42 or newer.
 
 ## Usage
 
+<p align="center">
+  <img src="screenshots/menu.png" alt="The main menu above the menu button" width="49%">
+  <img src="screenshots/settings.png" alt="The Looks page of the settings" width="49%">
+</p>
+
 Move the pointer to the bottom of the window for the controls, or to the right edge for the volume. The top bar shows up in fullscreen and in windows without a border.
 
 The wheel works on most things: over the timeline it seeks, over the speed button it changes the speed, over the subtitle and audio buttons it switches tracks, and anywhere else on the bottom panels it changes the volume.
 
-Two commands you can put on a key in `input.conf`:
+Right click opens the menu at the pointer. In a menu, the arrows move, Enter picks, Backspace goes back and Esc closes.
+
+Anything can go on a key in `input.conf`. A few to start with:
 
 ```
-Tab  script-binding aura/toggle-ui
-F1   script-binding aura/flash-title
+m       script-binding aura/menu
+Ctrl+k  script-binding aura/keybinds
+Ctrl+o  script-binding aura/open-file
+Tab     script-binding aura/toggle-ui
 ```
 
-`toggle-ui` keeps the controls on screen until you press it again. `flash-title` shows the title.
+`keybinds` searches every key and command, and `toggle-ui` keeps the controls on screen until you press it again. The rest is in [docs/keys.md](docs/keys.md).
 
 ## Documentation
 
 | File | What's in it |
 | --- | --- |
+| [docs/keys.md](docs/keys.md) | Every command you can put on a key, and the keys in menus |
+| [docs/scripts.md](docs/scripts.md) | Opening menus and adding buttons from your own script |
 | [script-opts/aura.conf](script-opts/aura.conf) | Every setting, with its default and what it does |
 
 ## License
@@ -85,6 +100,7 @@ F1   script-binding aura/flash-title
 - [uosc](https://github.com/tomasklaen/uosc): ideas for the controls. LGPL-2.1.
 - [Inter](https://github.com/rsms/inter): the text font, cut down and renamed. SIL Open Font License 1.1.
 - [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons): the icons, packed into a font. MIT.
+- [Big Buck Bunny](https://peach.blender.org) by the Blender Foundation: the film in the screenshots. CC BY 3.0.
 
 The full texts are in [licenses](licenses), with details in [NOTICE](NOTICE).
 
