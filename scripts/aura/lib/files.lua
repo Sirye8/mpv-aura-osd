@@ -5,6 +5,7 @@ local A = require('lib/app')
 local M = {}
 local windows = mp.get_property('platform') == 'windows'
 M.windows = windows
+M.mac = mp.get_property('platform') == 'darwin'
 
 function M.is_url(path) return path ~= nil and path:find('^%a[%w.+-]+://') ~= nil end
 

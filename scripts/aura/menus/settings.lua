@@ -192,6 +192,33 @@ end, function()
 	}
 end)
 
+page('Updates', 'download', function()
+	local update = require('lib/update')
+	local rows = {
+		{title = 'Version', hint = A.version, selectable = false},
+		ask('Look for new versions', 'update_check', 'Asks GitHub once a day. Nothing about you is sent'),
+		toggle('Install them by itself', 'update_install', 'Settings, history and bookmarks stay as they are'),
+		{title = 'Look now', icon = 'download', run = function() update.look(true) end},
+	}
+	local there = link.on or require('mp.utils').file_info(require('mp').command_native({'expand-path', '~~home/' .. update.rich.proof}))
+	if not there and not files.mac then
+		rows[#rows].separator = true
+		rows[#rows + 1] = {title = 'Get mpv-rich-presence', icon = 'person', help = 'Shows what you play on Discord and keeps your lists up to date', open = function()
+			local data = {title = 'mpv-rich-presence', keep_open = false, search = false, width = 380, empty = 'Asking GitHub…', items = {}}
+			update.latest(update.rich, function(r, why)
+				if not (menu.on and menu.page().data == data) then return end
+				if not r then data.empty = why menu.refresh() return end
+				menu.set_items({
+					{title = string.format('Download and install v%s', r.version), hint = string.format('%.0f MB', r.size / 1048576), icon = 'download', run = function() update.get(update.rich, r) end},
+					{title = 'Look at it on GitHub', icon = 'open_new', run = function() files.browse(r.page) end},
+				})
+			end)
+			return data
+		end}
+	end
+	return rows
+end)
+
 --[[ Looks that were kept ]]
 
 local function saved() return store.open('looks') end

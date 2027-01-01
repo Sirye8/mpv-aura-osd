@@ -20,6 +20,7 @@ local link = require('lib/link')
 local skips = require('lib/skips')
 local start = require('ui/start')
 require('lib/watch')
+require('lib/update')
 local api = require('api')
 local utils = require('mp.utils')
 local p, opt = A.p, A.opt
