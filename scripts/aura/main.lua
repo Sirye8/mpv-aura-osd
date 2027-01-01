@@ -458,16 +458,18 @@ end
 -- is glass. mpv-rich-presence does the same, so whoever still has glass takes over when the other one is done.
 local apart, blended = false, nil
 -- Whether a sign with drawings is there. The text of one can be a megabyte, so it is only read while there is glass.
-local sign, jumped, typeset = nil, false, false
+local sign, jumped, typeset, was_drawn = nil, false, false, false
+local ahead = require('lib/ahead')
 function weigh_signs()
-	-- Made of drawings, or words with a place of their own.
-	local drawn = sign and (sign:find('\\p[1-9]') or sign:find('\\pos%(') or sign:find('\\move%(') or sign:find('\\an[4-9]')) and true or false
-	if drawn then typeset = true end
+	local drawn = sign and ahead.is_sign(sign) or false
+	if drawn then typeset = true ahead.ask() end
 	-- After a jump it takes a moment to hear what is there. In a film with signs there may be one.
 	local was = glass.signs
-	glass.signs = drawn or jumped and typeset
+	glass.signs = drawn or ahead.now or jumped and typeset
 	-- A sign mostly comes and goes with the scene.
-	if glass.signs ~= was then behind.look(true) A.request() end
+	if drawn ~= was_drawn or glass.signs ~= was and not ahead.now then behind.look(true) end
+	was_drawn = drawn
+	if glass.signs ~= was then A.request() end
 end
 local function signs(_, s) sign = s weigh_signs() end
 local landed = mp.add_timeout(0.3, function() jumped = false weigh_signs() end)
@@ -477,14 +479,15 @@ mp.register_event('playback-restart', function() if jumped then landed:kill() la
 mp.register_event('start-file', function() typeset = false end)
 function keep_apart(on)
 	-- The colors behind the glass are only needed where something can lie on it.
-	local colors = on and (glass.subs > 0 or glass.hold)
+	local colors = on and (glass.subs > 0 or glass.hold or ahead.now)
 	if colors and not behind.on then behind.start() elseif not colors and behind.on and not glass.hold then behind.stop() end
 	if on == apart then return end
 	apart = on
+	ahead.watch(on and weigh_signs or nil)
 	if on then mp.observe_property('sub-text/ass', 'string', signs)
 	else
 		mp.unobserve_property(signs)
-		sign, jumped, glass.signs = nil, false, false
+		sign, jumped, glass.signs, was_drawn = nil, false, false, false
 	end
 	if on and p.blend and p.blend ~= 'no' then blended = p.blend set('blend-subtitles', 'no')
 	elseif not on and blended then set('blend-subtitles', blended) blended = nil end

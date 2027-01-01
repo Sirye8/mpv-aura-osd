@@ -315,6 +315,7 @@ end, function()
 		toggle('Type to search in menus', 'search_as_you_type', 'Otherwise / starts a search'),
 		toggle('Menu from input.conf', 'menu_from_input_conf', 'Uses lines that end in #! Title, as uosc does'),
 		toggle('Hidden files in the browser', 'show_hidden'),
+		toggle('Know signs ahead', 'signs_ahead', 'Reads once when they come, so that none shines through a panel'),
 		slider('Volume step', 'volume_step', 'For the wheel', 1, 10, 1, plain),
 		slider('Speed step', 'speed_step', 'For the wheel', 0.05, 0.5, 0.05, plain),
 		slider('Seek step', 'timeline_step', 'For the wheel on the timeline', 1, 60, 1, seconds),
