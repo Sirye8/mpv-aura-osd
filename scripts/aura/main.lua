@@ -17,7 +17,7 @@ local config = require('lib/config')
 local api = require('api')
 local utils = require('mp.utils')
 local p, opt = A.p, A.opt
-local max, min, abs = math.max, math.min, math.abs
+local max, min, abs, ceil = math.max, math.min, math.abs, math.ceil
 
 --[[ Drawing ]]
 
@@ -26,8 +26,28 @@ local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
 local position, told_time
 
+-- Windows wakes programs 64 times a second unless they ask for better, which we do while something moves.
+local exact, sharper = false, false
+local clock_of_windows
+if mp.get_property('platform') == 'windows' then
+	local ok, lib = pcall(function()
+		local ffi = require('ffi')
+		ffi.cdef('unsigned timeBeginPeriod(unsigned); unsigned timeEndPeriod(unsigned);')
+		local winmm = ffi.load('winmm')
+		return winmm.timeBeginPeriod and winmm
+	end)
+	if ok and lib then clock_of_windows, exact = lib, true end
+end
+local function sharp(on)
+	if not exact or on == sharper then return end
+	sharper = on
+	if on then clock_of_windows.timeBeginPeriod(1) else clock_of_windows.timeEndPeriod(1) end
+end
+
 local ticker, touch, frame, follow, lively, between, nudge, set_clock
 local animating = false -- whether the last frame left something on its way
+local windows = mp.get_property('platform') == 'windows'
+local arm
 local function due() return mp.get_time() - last_frame >= A.interval end
 
 -- Nothing runs between a frame and the answer of mpv that it has taken it.
@@ -36,7 +56,7 @@ local function replied()
 	if busy > 0 then return end
 	if animating then
 		again = false
-		if due() then frame() else ticker:resume() end
+		if due() then frame() else arm() end
 	elseif again then
 		again = false
 		A.request()
@@ -105,10 +125,11 @@ function frame()
 	animating = motion.any()
 	if animating then lively() end
 	if animating and busy == 0 then
-		if not ticker:is_enabled() then ticker:resume() end
-	elseif ticker:is_enabled() then
+		arm()
+	else
 		ticker:kill()
 	end
+	if not animating then sharp(false) end
 end
 
 -- Asking means waiting until mpv has a moment, so while the timeline is there mpv tells us instead.
@@ -117,11 +138,20 @@ function A.position()
 	return position
 end
 
--- Only runs while something moves; `pace` sets how fast.
-ticker = mp.add_periodic_timer(0.004, function()
-	if due() then frame() end
-end)
+-- Wakes up once for every frame, and only while something moves.
+ticker = mp.add_timeout(1, function() if due() then frame() else arm() end end)
 ticker:kill()
+function arm()
+	if ticker:is_enabled() then return end
+	sharp(true)
+	local left = max(0, A.interval - (mp.get_time() - last_frame))
+	-- mpv sleeps in whole milliseconds on Windows and keeps the processor busy for the rest of one.
+	if windows and exact then left = ceil(left * 1000 - 0.2) / 1000 + 0.0001
+	-- Without that clock the only other way to be on time is to look all the time.
+	elseif windows then left = min(left, 0.001) end
+	ticker.timeout = max(0.0001, left)
+	ticker:resume()
+end
 A.interval = 1 / 60 - 0.0006
 
 function A.request()
@@ -216,7 +246,6 @@ end
 
 --[[ Looks and size ]]
 
-local windows = mp.get_property('platform') == 'windows'
 local function pace()
 	-- Whatever the screen does, from 24 times a second to 500. mpv tells us when the window goes to another one.
 	local hz = p.display_fps
@@ -225,14 +254,6 @@ local function pace()
 	A.fast = p.pause or between() or (p.video_sync or ''):find('^display') ~= nil
 	-- A hair longer than a refresh: mpv makes a redraw that comes sooner wait for a whole one more.
 	A.interval = A.fast and 1 / hz + 0.0001 or max(1 / hz, 0.0074)
-	-- On Windows a timer is either this short or comes 64 times a second, whatever is asked for.
-	local every = windows and 0.001 or max(0.001, min(0.004, A.interval / 6))
-	if ticker.timeout ~= every then
-		local on = ticker:is_enabled()
-		ticker:kill()
-		ticker.timeout = every
-		if on then ticker:resume() end
-	end
 end
 
 local function dress()
