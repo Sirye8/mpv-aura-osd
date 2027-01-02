@@ -19,7 +19,7 @@ local A = {
 		event_pill_position = 'top', event_duration = 1.4, move_subtitles = true, title_on_load = true, tooltips = true, click_to_pause = false, right_click_menu = true,
 		search_as_you_type = true, menu_from_input_conf = false, open_folder = '~/', show_hidden = false,
 		duration = 'remaining', clock = '24', volume_step = 1, speed_step = 0.1, timeline_step = 5,
-		chapter_ranges = 'openings:30abf9,endings:30abf9,intros:3fd0b6,previews:3fd0b6,recaps:f5b34a,sponsors:5fd37a', full_frame_rate = true, signs_ahead = true,
+		chapter_ranges = 'openings:30abf9,endings:30abf9,intros:3fd0b6,previews:3fd0b6,recaps:f5b34a,sponsors:5fd37a', full_frame_rate = true,
 		-- Around the picture, and small facts
 		glow = 'off', glow_strength = 0.75, glow_spread = 60, glow_warmth = 0, glow_edge = 0.3, badges = false, status_line = 'off',
 		-- When nothing plays

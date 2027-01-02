@@ -5,7 +5,7 @@ local draw = require('lib/draw')
 -- `subs`: 0 without subtitles on top of the picture, 1 when they move out of the way of the bar, 2 when they stay.
 -- `plain` and `full`: how much of it is without blur, and without the film.
 -- `line`: about how wide the line on screen is, in heights of the picture.
-local M = {blur = 1, bend = 0, fringe = 0, round = 1, plain = 0, full = 0, cloak = 0, glow = false, line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0), signs = false, veil = require('lib/motion').new(0), hold = false}
+local M = {blur = 1, bend = 0, fringe = 0, round = 1, plain = 0, full = 0, cloak = 0, glow = false, line = 9, live = false, mode = 'live', shadow = 1, subs = 0, dense = require('lib/motion').new(0), under = false, hold = false}
 local MAX = 10 -- as in tools/make-shader.py
 local panes, count, shown = {}, 0, 0 -- `shown` counts what is not for the shader too
 local path = mp.get_script_directory() .. '/shaders/aura-glass.glsl'
@@ -57,7 +57,7 @@ local function runs()
 end
 function M.start(p, s)
 	if M.waits and (not M.live or runs()) then M.waits = nil end
-	palette, scale, count, shown, M.places, M.behind.used = p, s, 0, 0, {}, false
+	palette, scale, count, shown, M.places = p, s, 0, 0, {}
 end
 function M.palette() return palette end
 
@@ -102,26 +102,18 @@ function M.pane(x, y, w, h, r, o, over)
 	shown = shown + 1
 	local low = y1 - video[2]
 	local tall = video[4] - video[2]
-	-- mpv puts signs and lines on the picture after the shader. Where they can lie on the glass, all of it is drawn here
-	-- above them, with its shadow. What pops up near the bar always is while there are subtitles, and a menu once there was
-	-- a line: changing with each line or jump could be seen.
-	local covers = M.live and (M.hold and M.behind.ready()
-		or M.subs > 0 and (over == 'menu' and M.dense.to == 1 or over == true and low > tall * 0.55))
 	local mid, half = (video[1] + video[3]) / 2, M.line * tall / 2
-	if covers then
-		if M.behind.has() then
-			M.behind.used = true
-			if M.shadow > 0 then
-				draw.raw(x0 - scale, y0 + 2 * scale, x1 + scale, y1 + 4 * scale, r + scale, '000000', min(1, 0.62 * M.shadow * palette.shadow) * o, format('\\blur%.1f', 8 * scale))
-			end
-			M.behind.pane(x0, y0, x1, y1, r, o, palette)
-			if over and palette.extra > 0 then draw.raw(x0, y0, x1, y1, r, palette.flat, (over == 'menu' and 0.28 or 0.12) * palette.extra * o) end
-			rim(x0, y0, x1, y1, r, o)
-			return
+	if M.live and M.hold and M.behind.ready() then
+		if M.shadow > 0 then
+			draw.raw(x0 - scale, y0 + 2 * scale, x1 + scale, y1 + 4 * scale, r + scale, '000000', min(1, 0.62 * M.shadow * palette.shadow) * o, format('\\blur%.1f', 8 * scale))
 		end
+		M.behind.pane(x0, y0, x1, y1, r, o, palette)
+		if over and palette.extra > 0 then draw.raw(x0, y0, x1, y1, r, palette.flat, (over == 'menu' and 0.28 or 0.12) * palette.extra * o) end
+		rim(x0, y0, x1, y1, r, o)
+		return
 	end
 	-- `cloak` is how much the music view hides of its picture, and with it of this glass.
-	local veil = M.live and max(0, min(1, max(M.veil.x, M.cloak))) * o or 0
+	local veil = M.live and max(0, min(1, M.cloak)) * o or 0
 	if M.live and count < MAX then
 		panes[count + 1] = format('aura_x%d=%.2f,aura_y%d=%.2f,aura_w%d=%.2f,aura_h%d=%.2f,aura_r%d=%.2f,aura_o%d=%.3f',
 			count, x0 - video[1], count, y0 - video[2], count, x1 - x0, count, y1 - y0, count, r, count, M.waits and 0.002 or o)
@@ -134,19 +126,13 @@ function M.pane(x, y, w, h, r, o, over)
 		local extra = M.film_now.extra
 		if over == 'menu' and extra > 0.004 then draw.raw(x0, y0, x1, y1, r, palette.flat, 0.28 * extra * o) end
 		-- Lines stand in the middle; what is beside one stays as clear as it is. They are nearly always at the bottom.
-		local dense = M.subs > 0 and x1 > mid - half and x0 < mid + half and low > tall * 0.7 and (over == 'menu' and 0.84 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
+		local dense = M.subs > 0 and not M.under and x1 > mid - half and x0 < mid + half and low > tall * 0.7 and (over == 'menu' and 0.84 or over and 0.8 or M.subs == 2 and 0.66 or 0) * max(0, min(1, M.dense.x)) * o or 0
 		if dense > 0.004 then draw.raw(x0, y0, x1, y1, r, palette.flat, dense) end
 		if x0 < video[1] - 0.5 or y0 < video[2] - 0.5 or x1 > video[3] + 0.5 or y1 > video[4] + 0.5 then
 			by_hand(x0, y0, x1, y1, r, o, format('\\iclip(%d,%d,%d,%d)', video[1], video[2], video[3], video[4]))
 		end
-		-- Over a sign the same glass is laid on top of that of the shader, which stays with its shadow. The two never change
-		-- with the same picture, so one in the place of the other would show as a flicker.
 		if veil > 0.004 then
-			if M.behind.has() then
-				M.behind.used = true
-				M.behind.pane(x0, y0, x1, y1, r, veil, palette)
-				if over and palette.extra > 0 then draw.raw(x0, y0, x1, y1, r, palette.flat, (over == 'menu' and 0.28 or 0.12) * palette.extra * veil) end
-			else draw.raw(x0, y0, x1, y1, r, palette.flat, 0.98 * veil) end
+			draw.raw(x0, y0, x1, y1, r, palette.flat, 0.98 * veil)
 			rim(x0, y0, x1, y1, r, veil)
 		end
 	else

@@ -157,7 +157,7 @@ local function pace()
 	if ticker then ticker:kill() ticker = nil end
 	if M.on and A.opt.visualizer ~= 'off' then
 		if sound then sound.start() end
-		ticker = mp.add_periodic_timer(1 / (A.opt.visualizer_rate == 'screen' and max(60, min(240, mp.get_property_number('display-fps') or 60)) or A.opt.visualizer_rate == 'low' and 30 or 60), function()
+		ticker = mp.add_periodic_timer(1 / (A.opt.visualizer_rate == 'screen' and max(60, min(240, A.p.display_fps or 60)) or A.opt.visualizer_rate == 'low' and 30 or 60), function()
 			if M.moves and not hidden then A.request() end
 		end)
 	elseif sound then sound.stop() end

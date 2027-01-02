@@ -25,6 +25,7 @@ local messages = require('lib/messages')
 local skips = require('lib/skips')
 local start = require('ui/start')
 local around = require('ui/around')
+local repeats = require('lib/repeats')
 local music = require('ui/music')
 require('lib/watch')
 require('lib/update')
@@ -42,7 +43,7 @@ local max, min, abs, ceil = math.max, math.min, math.abs, math.ceil
 local OVERLAY = 1
 local last, last_frame, pending, busy, again = mp.get_time(), 0, false, 0, false
 local sent_ass, sent_glass = '', nil
-local make_room, put_subs, keep_apart, weigh_signs
+local make_room, put_subs, keep_under
 local position, told_time
 local pointed = 0
 
@@ -64,7 +65,7 @@ local function sharp(on)
 	if on then clock_of_windows.timeBeginPeriod(1) else clock_of_windows.timeEndPeriod(1) end
 end
 
-local ticker, touch, frame, follow, lively, between, quick, nudge, set_clock
+local ticker, touch, frame, show, follow, lively, between, quick, nudge, set_clock
 local light, heavy = 1 / 60, 1 / 60 -- seconds between frames that leave the glass alone, and that move it
 local animating = false -- whether the last frame left something on its way
 local windows = mp.get_property('platform') == 'windows'
@@ -74,18 +75,36 @@ local function due() return mp.get_time() - last_frame >= A.interval end
 -- Nothing runs between a frame and the answer of mpv that it has taken it.
 local function replied()
 	busy = busy - 1
-	if busy > 0 then return end
+	if busy > 1 then return end
 	if animating then
 		again = false
 		if due() then frame() else arm() end
-	elseif again then
+	elseif again and busy == 0 then
 		again = false
 		A.request()
 	end
 end
+local NUDGE = {name = 'show-progress', _flags = {'osd-bar'}}
 local function send(command)
 	busy = busy + 1
 	mp.command_native_async(command, replied)
+end
+
+-- The glass goes first: mpv waits for the picture it is at before it takes that, and then what stands on it is right
+-- behind, for the same picture. The other way round the glass could come one refresh later.
+function show(ass, shader, nudged)
+	local left = (ass and 1 or 0) + (shader and 1 or 0) + (nudged and 1 or 0)
+	local function one()
+		left = left - 1
+		if left == 0 then replied() end
+	end
+	busy = busy + 1
+	-- Only ours: other scripts have shaders with options as well.
+	if shader then mp.command_native_async({'change-list', 'glsl-shader-opts', 'add', shader}, one) end
+	if ass then
+		mp.command_native_async({name = 'osd-overlay', id = OVERLAY, format = ass == '' and 'none' or 'ass-events', data = ass, res_x = A.w, res_y = A.h, z = 2000}, one)
+	end
+	if nudged then mp.command_native_async(NUDGE, one) end
 end
 
 local behind = require('lib/behind')
@@ -159,14 +178,11 @@ local function guard(on)
 end
 
 -- What is made once for a look, and not with each frame, waits for the end of a change.
-local function arrived()
-	music.resized()
-	behind.look(true)
-end
+local function arrived() music.resized() end
 function frame()
 	local now = mp.get_time()
-	-- A frame that mpv has not taken yet is not worth another one.
-	if busy > 0 then again = true ticker:kill() return end
+	-- One can be on its way while the next is made. More would only pile up.
+	if busy > 1 then again = true ticker:kill() return end
 	position = nil
 	-- This frame already shows where the pointer went, so that does not ask for another.
 	local asked = pending
@@ -175,7 +191,8 @@ function frame()
 	pending = asked
 	-- A late frame holds things up for a moment, which looks better than a jump.
 	motion.step(min(A.fast and max(0.025, 1.6 * A.interval) or 0.1, now - last))
-	last, last_frame = now, now
+	-- From when it was due, or each one would be a little later than the last.
+	last, last_frame = now, max(last_frame + A.interval, now - A.interval / 2)
 	if A.w <= 0 or not A.theme then return end
 	morph.step(arrived)
 
@@ -211,29 +228,21 @@ function frame()
 	-- The bar has its place only now when it was never there before.
 	make_room()
 	local shader, ass = glass.finish(), draw.finish()
-	keep_apart(glass.live and glass.count() > 0)
+	keep_under(glass.live and glass.count() > 0)
 	link.boxed(not motion.any())
-	local new = ass ~= sent_ass or shader and shader ~= sent_glass
-	if ass ~= sent_ass then
-		sent_ass = ass
-		send({name = 'osd-overlay', id = OVERLAY, format = ass == '' and 'none' or 'ass-events', data = ass, res_x = A.w, res_y = A.h, z = 2000})
-	end
-	-- After the rest: this waits for the next picture, and what comes behind it would miss that one.
-	A.interval = light
-	if shader and shader ~= sent_glass then
-		A.interval = heavy
-		sent_glass = shader
-		-- Only ours: other scripts have shaders with options as well.
-		send({'change-list', 'glsl-shader-opts', 'add', shader})
-	end
-	if new and between() and not quick() then nudge() end
+	local moved = shader and shader ~= sent_glass
+	if ass ~= sent_ass or moved then
+		A.interval = moved and heavy or light
+		show(ass ~= sent_ass and ass, moved and shader, between() and not quick())
+		sent_ass, sent_glass = ass, shader or sent_glass
+	else A.interval = light end
 	-- Things also move under a pointer that rests.
 	touch()
 	position = nil
 	-- Some things move for as long as they are there.
 	animating = motion.any() or A.living
 	if animating then lively() end
-	if animating and busy == 0 then
+	if animating and busy < 2 then
 		arm()
 	else
 		ticker:kill()
@@ -286,7 +295,6 @@ touches the sound or how the film is timed:
 - mpv holds back new overlays while its own messages wait for their turn. `show-progress` for the
   bar makes them take it, and shows nothing as long as `osd-bar` is off. ]]
 
-local NUDGE = {name = 'show-progress', _flags = {'osd-bar'}}
 local offset -- what it was before us, while we have it at 0
 -- Another script may have it at 0 for the same reason, which is not what to go back to.
 local own_offset = mp.get_property_number('video-timing-offset', 0.05)
@@ -296,7 +304,7 @@ local rest
 -- take the time that it needs itself: at 4K, every second picture of a panel cost one of the film.
 function quick() return (p.film_fps or 0) * p.speed >= 45 end
 function between()
-	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar and not p.repeated
+	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar and not p.repeated and not repeats.rate
 end
 local function shown()
 	return start.visible() or bar.visible() or menu.visible() or cards.any() or volume.glass:visible() or top.title:visible() or top.buttons:visible() or motion.any()
@@ -310,20 +318,29 @@ local function calm_down()
 	rest:kill()
 	if offset and p.offset == 0 then lead(offset) end
 	offset = nil
+	repeats.want(false)
+	repeats.lift(false)
 	set_clock()
 end
-rest = mp.add_periodic_timer(1, function()
-	if shown() then alive = mp.get_time() elseif mp.get_time() - alive > 1 then calm_down() end
+-- They stay for a while, as one move is often followed by another. A menu that is only read costs nothing extra.
+rest = mp.add_periodic_timer(0.5, function()
+	local now = mp.get_time()
+	if motion.any() or A.living then alive = now elseif now - alive > (repeats.rate and 3 or 1) then return calm_down() end
+	if p.pause and now - alive > 0.25 then repeats.look() end
+	repeats.check()
 end)
 rest:kill()
 function nudge() send(NUDGE) end
 -- Someone is there, or something moves.
 function lively()
 	alive = mp.get_time()
+	if not opt.full_frame_rate then return end
+	repeats.lift(true)
+	repeats.want(true)
+	rest:resume()
 	if offset or not p.loaded or not between() then return end
 	offset = own_offset
 	lead(0)
-	rest:resume()
 	set_clock()
 end
 
@@ -376,10 +393,10 @@ local function pace()
 	-- We move along with those, as both ways at once are too much.
 	local every = hz
 	if p.repeated and not p.pause then every, A.fast = min(hz, p.repeated), true end
-	-- A hair longer than a refresh: mpv makes a redraw that comes sooner wait for a whole one more.
-	light = A.fast and 1 / every + 0.0001 or max(1 / hz, 0.0074)
+	if repeats.rate and not p.pause then every, A.fast = repeats.rate, true end
+	light = A.fast and 1 / every or max(1 / hz, 0.0074)
 	-- And a hair shorter than a picture of the film, so that each one has something new.
-	if quick() and not p.pause then light = max(light, 1 / (p.film_fps * p.speed) - 0.0006) end
+	if quick() and not p.pause and not repeats.rate then light = max(light, 1 / (p.film_fps * p.speed) - 0.0006) end
 	heavy = light
 	A.interval = light
 	-- Its glass is made again for each picture too, so ours leaves some of the time to it.
@@ -478,64 +495,15 @@ function put_subs()
 		place = nil
 	end
 end
--- With `blend-subtitles`, mpv puts a line on the glass with each new picture, and under it when it draws the same
--- picture again. We do both in turn, so the glass around a line would flicker. They are kept off the picture while there
--- is glass. mpv-rich-presence does the same, so whoever still has glass takes over when the other one is done.
-local apart, blended = false, nil
--- Whether a sign with drawings is there. The text of one can be a megabyte, so it is only read while there is glass.
-local sign, jumped, typeset, was_drawn = nil, false, false, false
-local ahead = require('lib/ahead')
-local lifted = mp.add_timeout(6, function() motion.go(glass.veil, 0, 'retreat', 0.004) A.request() end)
-lifted:kill()
-function weigh_signs()
-	-- mpv tells about the lines of hidden subtitles too.
-	local on = glass.subs > 0
-	local drawn = on and sign and ahead.is_sign(sign) or false
-	if drawn then typeset = true ahead.ask() end
-	-- After a jump it takes a moment to hear what is there. In a film with signs there may be one.
-	local was = glass.signs
-	glass.signs = drawn or on and (ahead.now or jumped and typeset) or false
-	-- A sign mostly comes and goes with the scene.
-	if drawn ~= was_drawn or glass.signs ~= was and not ahead.now then behind.look(true) end
-	was_drawn = drawn
-	if glass.signs ~= was or not on and glass.veil.to == 1 then
-		-- One that is known ahead gives time to fade. One that is there already has to be covered at once.
-		-- It stays for a while, as signs seldom come alone.
-		lifted:kill()
-		if drawn and glass.veil.x < 0.9 then motion.put(glass.veil, 1)
-		elseif glass.signs then motion.go(glass.veil, 1, 'fade', 0.004)
-		elseif on then lifted:resume()
-		else motion.go(glass.veil, 0, 'retreat', 0.004) end
-		A.request()
-	end
+-- Subtitles and signs belong under the glass, where it blurs them with the film. Plain text may stand on the black bars,
+-- where there is no picture to lay it into, so then it stays above, on a denser ground.
+local under = require('lib/under')
+function keep_under(on)
+	local d = p.dims
+	local bars = styled ~= true and under.own() == 'no' and ((d.mt or 0) > 1 or (d.mb or 0) > 1)
+	glass.under = on and glass.subs > 0 and not bars
+	under.set(glass.under)
 end
-local function signs(_, s) sign = s weigh_signs() end
-local landed = mp.add_timeout(0.3, function() jumped = false weigh_signs() end)
-landed:kill()
-mp.register_event('seek', function() if apart then landed:kill() jumped = true weigh_signs() end end)
-mp.register_event('playback-restart', function() if jumped then landed:kill() landed:resume() end end)
-mp.register_event('start-file', function() typeset = false end)
-function keep_apart(on)
-	-- The colors behind the glass are only needed where something can lie on it.
-	local colors = on and (glass.subs > 0 or glass.hold or glass.veil.x > 0)
-	if colors and not behind.on then behind.start() elseif not colors and behind.on and not glass.hold then behind.stop() end
-	if on == apart then return end
-	apart = on
-	ahead.watch(on and weigh_signs or nil)
-	if on then mp.observe_property('sub-text/ass', 'string', signs)
-	else
-		mp.unobserve_property(signs)
-		sign, jumped, glass.signs, was_drawn = nil, false, false, false
-		lifted:kill()
-		motion.put(glass.veil, 0)
-	end
-	if on and p.blend and p.blend ~= 'no' then blended = p.blend set('blend-subtitles', 'no')
-	elseif not on and blended then set('blend-subtitles', blended) blended = nil end
-end
-mp.observe_property('blend-subtitles', 'string', function(_, v)
-	p.blend = v
-	if apart and v and v ~= 'no' then blended = v set('blend-subtitles', 'no') end
-end)
 
 function make_room()
 	-- Before it was laid out for the first time it has no place yet.
@@ -695,13 +663,14 @@ end)
 watch('video-out-params', 'native', function(v) p.out = v measure() end)
 watch('video-params/gamma', 'string', function(v) p.source_gamma = v end)
 watch('video-params/rotate', 'number', function(v) p.rotate = v measure() end)
-watch('display-fps', 'number', function(v) p.display_fps = v pace() end)
+watch('display-fps', 'number', function(v) if not repeats.false_rate(v) then p.display_fps = v pace() end end)
 watch('container-fps', 'number', function(v) p.film_fps = v pace() end)
+repeats.changed = function() pace() set_clock() end
 watch('vf', 'native', function(v)
-	p.repeated = nil
+	p.repeated, p.foreign_repeats = nil, false
 	for _, f in ipairs(v or {}) do
 		local rate = f.enabled ~= false and f.name == 'lavfi' and tonumber(((f.params or {}).graph or ''):match('^fps=(%d+%.?%d*)'))
-		if rate and (f.label == 'rich-presence-pace' or rate > 40) then p.repeated = rate end
+		if rate and f.label ~= 'aura-pace' and (f.label == 'rich-presence-pace' or rate > 40) then p.repeated, p.foreign_repeats = rate, true end
 	end
 	pace()
 end)
@@ -737,16 +706,19 @@ watch('mute', 'bool', function(v)
 	p.mute, p.known_mute = v, v
 	if told(v, was) then instead_of_osd() if not volume.glass.on then pill.say('volume', 'volume') end end
 end)
-watch('pause', 'bool', function(v)
+local function paused(v)
 	local was = p.known_pause
 	p.pause, p.known_pause = v, v
 	pace()
+	if not v and shown() then lively() repeats.look() end
 	set_clock()
 	if told(v, was) and not bar.on and not timeline.drag then pill.say('pause', 'pause', v and 1 or 0.7) end
-end)
+end
+watch('pause', 'bool', function(v) under.paused(v, paused) end)
 watch('speed', 'number', function(v)
 	local was = p.known_speed
 	p.speed, p.known_speed = v or 1, v
+	repeats.look()
 	pace()
 	set_clock()
 	if told(v, was) then
@@ -755,15 +727,13 @@ watch('speed', 'number', function(v)
 	end
 end)
 
--- Subtitles lie on the glass, also with blend-subtitles.
+-- What matters where they lie on the glass: see `keep_under`.
 local sub_track, sub_shown, sub_line
 local drawn = {hdmv_pgs_subtitle = true, dvd_subtitle = true, dvb_subtitle = true, xsub = true}
 local function weigh_subs()
 	local over = sub_track and sub_shown
 	styled = over and (sub_track.codec == 'ass' or drawn[sub_track.codec]) or false
-	local had = glass.subs > 0
 	glass.subs = not over and 0 or opt.move_subtitles and 1 or 2
-	if apart and had ~= (glass.subs > 0) then weigh_signs() end
 	-- Once there was a line, the ground stays the way it is for as long as something is on screen. Changing with each
 	-- line would flicker.
 	local now = over and (drawn[sub_track.codec] or sub_line)
