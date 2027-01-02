@@ -2,6 +2,7 @@
 local A = require('lib/app')
 local motion = require('lib/motion')
 local draw = require('lib/draw')
+local lit = require('lib/lit')
 local piece = require('ui/piece')
 local M = {glass = piece.new('right')}
 local level = motion.new(0)
@@ -53,7 +54,10 @@ function M.draw()
 	end
 	draw.text(x + w / 2, iy + 11 * s, 5, 13 * s, tostring(floor(A.p.volume + 0.5)), t.ink, A.p.mute and t.faint or 1, true)
 	local cy = bottom - 18 * s
-	draw.icon(M.icon(), x + w / 2, cy, 19 * s, (not A.p.mute and fy < cy) and t.on_accent or t.ink, 1)
+	local on_color = not A.p.mute and fy < cy
+	local glow = lit.of('mute')
+	if glow > 0 then draw.circle(x + w / 2, cy, 14 * s * (0.8 + 0.2 * glow), on_color and t.on_accent or t.wash, (on_color and 0.16 or t.press) * glow) end
+	draw.icon(M.icon(), x + w / 2, cy, 19 * s * (1 + 0.06 * glow), on_color and t.on_accent or t.ink, 1)
 	local _, wy0 = draw.at(ix, top)
 	local _, wy1 = draw.at(ix, bottom)
 	A.zone({

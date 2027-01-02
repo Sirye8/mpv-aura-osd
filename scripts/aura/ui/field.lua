@@ -3,6 +3,7 @@ local mp = require('mp')
 local A = require('lib/app')
 local motion = require('lib/motion')
 local draw = require('lib/draw')
+local lit = require('lib/lit')
 local text = require('lib/text')
 local M = {}
 local max, min = math.max, math.min
@@ -187,9 +188,9 @@ function M.draw(p, x0, x1, cy, live, wheel, changed)
 
 	local full = max(0, min(1, f.full.x))
 	if full > 0.02 then
-		local bx, over = x1 - 15 * s, live and A.over and A.over.id == 'field-clear'
-		if over then draw.circle(bx, cy, 10 * s, t.wash, t.press) end
-		draw.icon('close', bx, cy, 13 * s * (0.5 + 0.5 * f.full.x), t.ink, (over and 1 or 0.7) * full * a)
+		local bx, glow = x1 - 15 * s, live and lit.of('field-clear') or 0
+		if glow > 0 then draw.circle(bx, cy, (8 + 2 * glow) * s, t.wash, t.press * glow) end
+		draw.icon('close', bx, cy, 13 * s * (0.5 + 0.5 * f.full.x), t.ink, (0.7 + 0.3 * glow) * full * a)
 	end
 	if live and p.typing then
 		A.zone({id = 'field', press = function(px) click(p, px) end, release = function() end, wheel = wheel}, left, cy - half, x1, cy + half)

@@ -9,6 +9,7 @@ local A = require('lib/app')
 local motion = require('lib/motion')
 local field = require('ui/field')
 local draw = require('lib/draw')
+local lit = require('lib/lit')
 local glass = require('lib/glass')
 local text = require('lib/text')
 local icons = require('lib/icons')
@@ -635,7 +636,7 @@ local function control(p, i, item, xr, cy, live)
 		draw.box(x, cy - 2 * s, x + w, cy + 2 * s, 2 * s, t.wash, t.track + 0.04)
 		local zero = item.middle and w * (item.middle - item.min) / (item.max - item.min) or 0
 		draw.box(x + min(zero, w * f), cy - 2 * s, x + max(zero, w * f), cy + 2 * s, 2 * s, t.accent, 1)
-		draw.circle(x + w * f, cy, 7 * s, 'FFFFFF', 1)
+		draw.circle(x + w * f, cy, (7 + 1.5 * (live and lit.of('menu-slide-' .. i) or 0)) * s, 'FFFFFF', 1)
 		draw.text(xr, cy, 6, 12.5 * s, item.show and item.show(v) or tostring(v), t.ink, t.dim, true)
 		if live then
 			local x0, x1 = (draw.at(x, cy)), (draw.at(x + w, cy))
@@ -655,7 +656,7 @@ local function control(p, i, item, xr, cy, live)
 			local cx = x + d * (n - 0.5)
 			local on = knob(p, item.title .. n, c[1] == v and 1 or 0)
 			if on > 0.01 then draw.circle(cx, cy, 10.5 * s * on, t.ink, 0.95) end
-			draw.circle(cx, cy, 8 * s, c[3], 1)
+			draw.circle(cx, cy, (8 + 1.5 * (live and lit.of('menu-color-' .. i .. n) or 0)) * s, c[3], 1)
 			if live then
 				A.zone({id = 'menu-color-' .. i .. n, press = function() choose(p, i) change(item, c[1]) end, release = function() end}, cx - d / 2, cy - 15 * s, cx + d / 2, cy + 15 * s)
 			end
@@ -667,9 +668,9 @@ local function control(p, i, item, xr, cy, live)
 		local size = 13 * s
 		local tw = text.width(label, size, true)
 		local w = max(tw, 70 * s)
-		draw.icon('chevron_right', xr - 7 * s, cy, 14 * s, t.ink, t.dim)
+		lit.icon(live and 'menu-choice-' .. i .. 1 or '', 'chevron_right', xr - 7 * s, cy, 14 * s, 11 * s, t.dim)
 		draw.text(xr - 18 * s - w / 2, cy, 5, size, label, t.ink, 1, true)
-		draw.icon('chevron_left', xr - 29 * s - w, cy, 14 * s, t.ink, t.dim)
+		lit.icon(live and 'menu-choice-' .. i .. -1 or '', 'chevron_left', xr - 29 * s - w, cy, 14 * s, 11 * s, t.dim)
 		if live then
 			local mid = xr - 18 * s - w / 2
 			for d, z in pairs({[-1] = {xr - 40 * s - w, mid}, [1] = {mid, xr + 6 * s}}) do
@@ -696,7 +697,7 @@ local function draw_page(p, x, y, w, h, live)
 		local tx = x + 18 * s
 		local deep = #stack > 1 and p ~= stack[1] or (not live and way == -1)
 		if deep then
-			draw.icon('arrow_left', x + 24 * s, cy, 18 * s, t.ink, 0.9)
+			lit.icon(live and 'menu-back' or '', 'arrow_left', x + 24 * s, cy, 18 * s, 15 * s, 0.9)
 			tx = x + 44 * s
 			if live then A.zone({id = 'menu-back', press = function() end, release = function(_, _, inside) if inside then M.back() end end, wheel = M.wheel}, x, y, x + 42 * s, y + p.head + pad) end
 		end
@@ -705,7 +706,7 @@ local function draw_page(p, x, y, w, h, live)
 		if open < 0.99 then
 			local rx = right
 			if searchable(p) then
-				if open <= 0.01 then draw.icon('search', rx - 6 * s, cy, 16 * s, t.ink, 0.8) end
+				if open <= 0.01 then lit.icon(live and 'menu-search' or '', 'search', rx - 6 * s, cy, 16 * s, 15 * s, 0.8) end
 				if live and not p.typing then A.zone({id = 'menu-search', press = function() typing(p, true) end, release = function() end, wheel = M.wheel}, rx - 22 * s, y, x + w, y + p.head + pad) end
 				rx = rx - 26 * s
 			end
@@ -775,9 +776,7 @@ local function draw_page(p, x, y, w, h, live)
 						for n = #list, 1, -1 do
 							local a = list[n]
 							local ax = xr - 11 * s
-							local over = p.action == n or (A.over and A.over.id == 'menu-act-' .. n)
-							if over then draw.circle(ax, cy, 13 * s, t.wash, t.press) end
-							draw.icon(icon_of(a.icon) or 'open_new', ax, cy, 15 * s, t.ink, over and 1 or t.dim)
+							lit.icon('menu-act-' .. n, icon_of(a.icon) or 'open_new', ax, cy, 15 * s, 13 * s, t.dim, p.action == n)
 							A.zone({id = 'menu-act-' .. n, item = item, wheel = M.wheel, press = function() end, release = function(_, _, inside)
 								if inside then choose(p, i) M.activate({action = a.name, is_pointer = true}) end
 							end}, ax - 13 * s, cy - 15 * s, ax + 13 * s, cy + 15 * s)
@@ -801,7 +800,8 @@ local function draw_page(p, x, y, w, h, live)
 		local view = bottom - top
 		local bh = max(24 * s, view * p.view / p.long)
 		local by = top + (view - bh) * max(0, min(1, p.scroll.x / (p.long - p.view)))
-		draw.box(x + w - 5 * s, by, x + w - 2.5 * s, by + bh, 1.25 * s, t.wash, 0.3)
+		local glow = live and lit.of('menu-scroll') or 0
+		draw.box(x + w - (5 + 1.5 * glow) * s, by, x + w - 2.5 * s, by + bh, (1.25 + 0.75 * glow) * s, t.wash, 0.3 + 0.3 * glow)
 		if live then
 			local y0, y1 = select(2, draw.at(0, top)), select(2, draw.at(0, bottom))
 			local function to(_, py) motion.go(p.scroll, max(0, min(1, (py - y0) / (y1 - y0))) * (p.long - p.view), 'follow', 0.3) end
@@ -814,9 +814,10 @@ local function draw_page(p, x, y, w, h, live)
 		local note = help or p.data.foot or ''
 		local side = not help and p.data.foot_side or ''
 		local aside = side ~= '' and text.width(side, 12 * s) + 16 * s or 0
-		local over = not help and p.data.foot_run and live and A.over and A.over.id == 'menu-foot'
+		local glow = not help and p.data.foot_run and live and lit.of('menu-foot') or 0
 		draw.box(x + 16 * s, bottom + 2 * s, x + w - 16 * s, bottom + 3 * s, 0, t.wash, 0.1)
-		draw.text(x + 18 * s, bottom + 5 * s + p.below / 2, 4, 12 * s, text.fit(note, 12 * s, false, w - 36 * s - aside), t.ink, over and 1 or t.faint)
+		if glow > 0 then draw.box(x + 8 * s, bottom + 6 * s, x + w - 8 * s - aside, bottom + p.below + 2 * s, 9 * s, t.wash, t.press * glow) end
+		draw.text(x + 18 * s, bottom + 5 * s + p.below / 2, 4, 12 * s, text.fit(note, 12 * s, false, w - 36 * s - aside), t.ink, t.faint + (1 - t.faint) * glow)
 		if aside > 0 then draw.text(x + w - 18 * s, bottom + 5 * s + p.below / 2, 6, 12 * s, side, t.ink, t.faint) end
 		if live and not help and p.data.foot_run then A.zone({id = 'menu-foot', press = function() end, release = function(_, _, inside) if inside then p.data.foot_run() end end, wheel = M.wheel}, x + 8 * s, bottom + 4 * s, x + w - 8 * s - aside, bottom + p.below) end
 	end
