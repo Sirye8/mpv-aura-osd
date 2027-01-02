@@ -24,18 +24,31 @@ local function step_volume(way) A.run('no-osd', 'add', 'volume', way * A.opt.vol
 
 local function open(name) return function(from) A.menu(name, from) end end
 
+-- Without a film mpv would take `off` for the next one, and with a single track a touch of the wheel would silence it.
+local function other_sound(way)
+	local list, at = {}, 0
+	for _, t in ipairs(A.p.tracks) do
+		if t.type == 'audio' then
+			list[#list + 1] = t.id
+			if t.selected then at = #list end
+		end
+	end
+	if #list == 0 or #list == 1 and at == 1 then return end
+	A.run('set', 'aid', list[at == 0 and (way > 0 and 1 or #list) or (at - 1 + (way > 0 and 1 or -1)) % #list + 1])
+end
+
 -- What each name in the options stands for. `keep` says what stays longest when there is little room.
 local make = {
 	['menu'] = function() return {icon = 'menu', tip = 'Menu', keep = 5, action = open('menu')} end,
 	['subtitles'] = function()
 		local n, on = tracks('sub')
 		return {icon = 'subtitles', tip = n > 0 and 'Subtitles' or 'No subtitles', off = not on, keep = 8, action = open('subtitles'),
-			wheel = function(way) A.run('cycle', 'sub', way > 0 and 'up' or 'down') end}
+			wheel = function(way) if n > 0 then A.run('cycle', 'sub', way > 0 and 'up' or 'down') end end}
 	end,
 	['audio'] = function()
 		local n, on = tracks('audio')
 		return {icon = 'audio', tip = n > 0 and 'Audio' or 'No audio', off = not on, keep = 7, action = open('audio'),
-			wheel = function(way) A.run('cycle', 'audio', way > 0 and 'up' or 'down') end}
+			wheel = function(way) other_sound(way) end}
 	end,
 	['video'] = function()
 		return tracks('video') > 1 and {icon = 'video', tip = 'Video tracks', keep = 2, action = open('video')} or nil
