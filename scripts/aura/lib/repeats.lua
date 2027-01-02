@@ -19,41 +19,51 @@ local function hz()
 	return v and v >= 10 and min(v, 1000) or 60
 end
 M.screen = hz
+-- Whether that is as often as the screen shows something.
+function M.full() return M.rate and M.rate > hz() * 0.9 end
 
 -- Seconds that one picture of the film takes the graphics card. Shaders for the film run again with each one.
 -- A card with little to do runs slower to save power, so the best of the last times counts.
 local cost
 local asked = false
-local function heard(_, passes)
-	if not passes then return end
-	local all = 0
-	for _, pass in ipairs(passes.fresh or {}) do
-		local least = pass.last or pass.avg or 0
-		for _, v in ipairs(pass.samples or {}) do if v > 0 then least = min(least, v) end end
-		all = all + least / 1e9
-	end
-	if all <= 0 then return end
-	cost, asked = all, false
-	mp.unobserve_property(heard)
-	M.look()
-end
--- It is told when mpv has a moment. To ask for it would hold everything up until the next picture.
-local function measure()
-	if asked then return end
+-- mpv only knows once it has shown a few pictures. To read it here would hold everything up until the next one.
+local again = mp.add_timeout(0.1, function() M.measure() end)
+again:kill()
+function M.measure()
+	if asked or not A.p.loaded then return end
 	asked = true
-	mp.observe_property('vo-passes', 'native', heard)
+	mp.command_native_async({'expand-text', '${vo-passes}'}, function(ok, text)
+		asked = false
+		local all = 0
+		for last, avg in ((ok and type(text) == 'string' and text or ''):match('^fresh:(.-)redraw:') or ''):gmatch('last (%d+)us avg (%d+)us') do
+			all = all + min(tonumber(last), tonumber(avg)) / 1e6
+		end
+		if all <= 0 then
+			if wanted or A.p.pause == false then again:kill() again:resume() end
+			return
+		end
+		local first = not cost
+		cost = min(cost or all, all)
+		if first then M.changed() end
+		M.look()
+	end)
 end
+
+-- Whether the film leaves the card time to draw between its pictures as well.
+function M.room() return slower == 1 and cost ~= nil and cost * (A.p.film_fps or 24) * A.p.speed < 0.6 end
 
 -- The rate in the time of the film, or nothing when it is better to leave it alone.
 local function best()
 	local p = A.p
-	if useless or not wanted or p.pause or not p.loaded or p.image or not p.has_video or p.video_sync ~= 'audio' or p.foreign_repeats then return end
+	-- To begin before the cost is known would take pictures from a film that the card can just about show.
+	if useless or not cost and not at or not wanted or p.pause or not p.loaded or p.image or not p.has_video or p.video_sync ~= 'audio' or p.foreign_repeats then return end
 	if p.vo ~= 'gpu-next' and p.vo ~= 'gpu' then return end
 	local film = (p.film_fps or 24) * p.speed
 	for k = slower, 8 do
 		local rate = hz() / k
 		if rate < max(40, film * 1.3) then return end
-		if (cost or 0) * rate < 0.7 then return rate end
+		-- When it is less often than the screen, what we draw in between needs time as well.
+		if (cost or 0) * rate < (k == 1 and 0.7 or 0.5) then return rate end
 	end
 end
 local function off()
@@ -65,7 +75,7 @@ local function off()
 end
 -- Puts it in, takes it out, or leaves it, whatever fits now.
 function M.look()
-	if wanted and not cost then measure() end
+	if wanted and not cost then M.measure() end
 	local rate = best()
 	if not rate then return off() end
 	local now = string.format('%.4f', rate / A.p.speed):gsub('0+$', ''):gsub('%.$', '')
@@ -79,7 +89,8 @@ function M.look()
 	M.changed()
 end
 function M.want(on)
-	if on == wanted then return end
+	-- It is taken out while paused, so a film that goes on needs it again.
+	if on == wanted and (not on or at) then return end
 	wanted = on
 	-- The computer may have been busy with something else then.
 	if on and mp.get_time() - slowed > 20 then slower = 1 end
@@ -90,6 +101,7 @@ function M.forget() cost, slower, useless = nil, 1, false end
 -- Called every second or so. A computer that can't keep up gets less to do, before the film suffers.
 function M.check()
 	if not at then return end
+	M.measure()
 	local now = mp.get_property_number('frame-drop-count', 0)
 	-- What gets lost is mostly one of several times that the same picture is shown. That many mean that the card is too
 	-- slow, unless it was only for a moment.
@@ -106,11 +118,16 @@ mp.register_event('file-loaded', function()
 		if f.label == NAME then mp.command_native_async({'no-osd', 'vf', 'remove', '@' .. NAME}, none) end
 	end
 end)
-local later = mp.add_timeout(1.5, function() if A.p.loaded and A.opt.full_frame_rate and not cost then measure() end end)
+local later = mp.add_timeout(1.5, function() if A.p.loaded and A.opt.full_frame_rate and not cost then M.measure() end end)
 later:kill()
 local function soon() cost = nil later:kill() later:resume() end
-mp.observe_property('video-params/h', 'native', soon)
-mp.observe_property('osd-height', 'native', soon)
+-- The filter itself has mpv forget these for a moment.
+for _, name in ipairs({'video-params/h', 'osd-height'}) do
+	local last
+	mp.observe_property(name, 'native', function(_, v)
+		if v and v ~= 0 and v ~= last then last = v soon() end
+	end)
+end
 -- Ours come and go with the panels, and cost next to nothing.
 local theirs
 mp.observe_property('glsl-shaders', 'native', function(_, v)

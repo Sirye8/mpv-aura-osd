@@ -293,18 +293,20 @@ picture, and what we draw waits for it: 24 times a second. Two things change tha
 touches the sound or how the film is timed:
 - `video-timing-offset` is how early mpv starts on a picture. Nothing else is drawn from then on.
 - mpv holds back new overlays while its own messages wait for their turn. `show-progress` for the
-  bar makes them take it, and shows nothing as long as `osd-bar` is off. ]]
+  bar makes them take it, and shows nothing as long as `osd-bar` is off.
+That leaves holes while mpv reads the file, so lib/repeats.lua shows each picture more than once.
+As often as the screen does, and neither of the two is needed any more. ]]
 
 local offset -- what it was before us, while we have it at 0
 -- Another script may have it at 0 for the same reason, which is not what to go back to.
 local own_offset = mp.get_property_number('video-timing-offset', 0.05)
 local alive = 0
 local rest
--- A film of 48 pictures a second or more is smooth enough to move along with. Drawing between those as well would
+-- A film of 48 pictures a second or more is smooth enough to move along with. Drawing between those as well can
 -- take the time that it needs itself: at 4K, every second picture of a panel cost one of the film.
-function quick() return (p.film_fps or 0) * p.speed >= 45 end
+function quick() return (p.film_fps or 0) * p.speed >= 45 and not repeats.room() end
 function between()
-	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar and not p.repeated and not repeats.rate
+	return opt.full_frame_rate and not p.pause and p.video_sync == 'audio' and not p.osd_bar and not p.repeated and not repeats.full()
 end
 local function shown()
 	return start.visible() or bar.visible() or menu.visible() or cards.any() or volume.glass:visible() or top.title:visible() or top.buttons:visible() or motion.any()
@@ -393,7 +395,7 @@ local function pace()
 	-- We move along with those, as both ways at once are too much.
 	local every = hz
 	if p.repeated and not p.pause then every, A.fast = min(hz, p.repeated), true end
-	if repeats.rate and not p.pause then every, A.fast = repeats.rate, true end
+	if repeats.full() and not p.pause then every, A.fast = repeats.rate, true end
 	light = A.fast and 1 / every or max(1 / hz, 0.0074)
 	-- And a hair shorter than a picture of the film, so that each one has something new.
 	if quick() and not p.pause and not repeats.rate then light = max(light, 1 / (p.film_fps * p.speed) - 0.0006) end
